@@ -544,7 +544,8 @@ abstract class Link extends Element implements LinkInterface
             $name = trim((string)($value['attribute'] ?? ''));
 
             // Yii renders attribute names unescaped, so skip event handlers and malformed names.
-            if (preg_match('/^on/i', $name) || !preg_match('/^[a-zA-Z_:][\w:.-]*$/', $name)) {
+            // A leading `@` is allowed for Alpine-style shorthand such as `@click`.
+            if (preg_match('/^on/i', $name) || !preg_match('/^[a-zA-Z_:@][\w:.-]*$/', $name)) {
                 continue;
             }
 
@@ -562,8 +563,9 @@ abstract class Link extends Element implements LinkInterface
 
         // Rip out any custom text and use that. Note that this overrides `getText()`.
         // Text passed from a template is trusted and stays as-is. Stored link text is author
-        // content, so it's encoded.
-        $text = ArrayHelper::remove($attributes, 'text') ?? Html::encode((string)$this->getText());
+        // content, so it's encoded. Existing entities such as `&nbsp;` or `&amp;` aren't encoded
+        // again, so they keep rendering as before, while tags and quotes are always encoded.
+        $text = ArrayHelper::remove($attributes, 'text') ?? Html::encode((string)$this->getText(), false);
 
         $attributes = $this->getLinkAttributes($attributes);
 
