@@ -26,6 +26,12 @@ class FieldsController extends Controller
 
     public function actionLayoutDesigner(): Response
     {
+        // The layout config is built straight from the request, so this stays limited to the admin
+        // field settings screen. Admin changes aren't required, so read-only settings still render.
+        $this->requireAdmin(false);
+        $this->requireCpRequest();
+        $this->requirePostRequest();
+
         $view = Craft::$app->getView();
 
         $fieldLayoutUid = $this->request->getParam('layoutUid');
