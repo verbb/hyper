@@ -5,10 +5,13 @@
 ### Changed
 - Embed links now only fetch `http` and `https` URLs that point to public addresses, including for any redirects.
 - Embed previews are now only available in the control panel.
+- Link text saved on a link is now escaped when output with `getLink()`. To output HTML in link text, pass it from your template with `getLink({ text: '…' })`.
+- Custom attributes with event handler names (such as `onclick`) or invalid names are no longer output.
 
 ### Fixed
 - Fixed a high-severity object injection vulnerability.
 - Fixed a high-severity server-side request forgery vulnerability.
+- Fixed a high-severity XSS vulnerability.
 
 ## 1.3.14 - 2026-07-15
 

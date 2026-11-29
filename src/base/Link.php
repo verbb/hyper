@@ -115,7 +115,7 @@ abstract class Link extends Element implements LinkInterface
 
         $tab2 = new FieldLayoutTab(['name' => 'Advanced']);
         $tab2->setLayout($fieldLayout);
-        
+
         $tab2->setElements([
             Craft::createObject([
                 'class' => LinkTitleField::class,
@@ -351,6 +351,7 @@ abstract class Link extends Element implements LinkInterface
             foreach ($layouts as $layout) {
                 if ($layout->uid === $this->layoutUid) {
                     $fieldLayout = $layout;
+
                     break;
                 }
             }
@@ -540,7 +541,14 @@ abstract class Link extends Element implements LinkInterface
         $attributes = [];
 
         foreach ($this->customAttributes as $value) {
-            $attributes[$value['attribute']] = $value['value'];
+            $name = trim((string)($value['attribute'] ?? ''));
+
+            // Yii renders attribute names unescaped, so skip event handlers and malformed names.
+            if (preg_match('/^on/i', $name) || !preg_match('/^[a-zA-Z_:][\w:.-]*$/', $name)) {
+                continue;
+            }
+
+            $attributes[$name] = $value['value'] ?? '';
         }
 
         return $attributes;
@@ -552,8 +560,10 @@ abstract class Link extends Element implements LinkInterface
             return null;
         }
 
-        // Rip out any custom text and use that. Note that this overrides `getText()`
-        $text = ArrayHelper::remove($attributes, 'text') ?? $this->getText();
+        // Rip out any custom text and use that. Note that this overrides `getText()`.
+        // Text passed from a template is trusted and stays as-is. Stored link text is author
+        // content, so it's encoded.
+        $text = ArrayHelper::remove($attributes, 'text') ?? Html::encode((string)$this->getText());
 
         $attributes = $this->getLinkAttributes($attributes);
 
