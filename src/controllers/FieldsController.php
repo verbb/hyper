@@ -189,7 +189,18 @@ class FieldsController extends Controller
 
     public function actionPreviewEmbed(): Response
     {
-        $url = $this->request->getParam('value');
+        // Only the field input in the control panel previews embeds.
+        $this->requireCpRequest();
+
+        $url = (string)$this->request->getParam('value');
+
+        // Check the allowed domains before any request is made, not after.
+        $settings = Hyper::$plugin->getSettings();
+
+        if ($settings->embedAllowedDomains && !$settings->doesUrlMatchDomain($url)) {
+            return $this->asFailure(Craft::t('hyper', 'URL domain not allowed.'));
+        }
+
         $data = Embed::fetchEmbedData($url);
 
         if (isset($data['error'])) {
@@ -198,13 +209,6 @@ class FieldsController extends Controller
 
         $html = $data['code'] ?? '';
         $preview = Embed::getPreviewHtml($html);
-
-        // Check for validation
-        $settings = Hyper::$plugin->getSettings();
-
-        if ($settings->embedAllowedDomains && !$settings->doesUrlMatchDomain($url)) {
-            return $this->asFailure(Craft::t('hyper', 'URL domain not allowed.'));
-        }
 
         return $this->asSuccess(null, ['data' => $data, 'preview' => $preview]);
     }

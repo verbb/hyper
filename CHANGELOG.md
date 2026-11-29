@@ -4,6 +4,7 @@
 
 ### Fixed
 - Fixed a high-severity object injection vulnerability.
+- Fixed a high-severity SSRF vulnerability.
 
 ## 2.3.18 - 2026-10-17
 

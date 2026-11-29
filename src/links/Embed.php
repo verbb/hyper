@@ -40,6 +40,19 @@ class Embed extends Link
             return [];
         }
 
+        // Embeds are web pages. Refuse other schemes before the URL reaches curl, which would
+        // otherwise follow them (`file://`, `gopher://`, and so on). A URL typed without a scheme
+        // keeps working as `http://`, which is how curl treated it before.
+        if (!preg_match('/^[a-z][a-z0-9+.-]*:\/\//i', $url)) {
+            $url = 'http://' . $url;
+        }
+
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return ['error' => Craft::t('hyper', 'Embed URLs must start with http:// or https://.')];
+        }
+
         try {
             if (class_exists(CurlClient::class)) {
                 // Handle Embed v4 support

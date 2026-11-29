@@ -23,6 +23,7 @@ return [
   'Email' => 'Email',
   'Embed' => 'Embed',
   'Embed Preview' => 'Embed Preview',
+  'Embed URLs must start with http:// or https://.' => 'Embed URLs must start with http:// or https://.',
   'Enable Multiple Links' => 'Enable Multiple Links',
   'Enable New Window' => 'Enable New Window',
   'Event' => 'Event',
