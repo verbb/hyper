@@ -997,7 +997,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         }
 
         // Link text is author content, shown here in element indexes and cards.
-        return Html::tag('a', Html::encode((string)$value->getText()), [
+        return Html::tag('a', Html::encode((string)$value->getText(), false), [
             'href' => $value->getUrl(),
             'rel' => 'noopener',
             'target' => '_blank',

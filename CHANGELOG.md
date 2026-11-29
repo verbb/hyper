@@ -3,8 +3,9 @@
 ## Unreleased
 
 ### Changed
-- Link text saved on a link is now escaped when output with `getLink()`. To output HTML in link text, pass it from your template with `getLink({ text: '…' })`.
-- Custom attributes with event handler names (such as `onclick`) or invalid names are no longer output.
+- HTML tags in link text saved on a link are now escaped when output with `getLink()`. Entities such as `&nbsp;` and `&amp;` still render as before. To output HTML in link text, pass it from your template with `getLink({ text: '…' })`.
+- Custom attributes with event handler names (such as `onclick`) or invalid names are no longer output. Alpine’s `@click` style attributes are still supported.
+- Embed previews are now only fetched from the control panel.
 
 ### Fixed
 - Fixed a high-severity object injection vulnerability.
