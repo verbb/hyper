@@ -4,7 +4,6 @@ namespace verbb\hyper\links;
 use verbb\hyper\Hyper;
 use verbb\hyper\base\Link;
 use verbb\hyper\helpers\EmbedImagesExtractor;
-use verbb\hyper\http\EmbedClient;
 use verbb\hyper\models\Settings;
 
 use Craft;
@@ -41,25 +40,24 @@ class Embed extends Link
             return [];
         }
 
-        // A URL typed without a scheme keeps working as `http://`, which is how curl treated it before.
+        // Embeds are web pages. Refuse other schemes before the URL reaches curl, which would
+        // otherwise follow them (`file://`, `gopher://`, and so on). A URL typed without a scheme
+        // keeps working as `http://`, which is how curl treated it before.
         if (!preg_match('/^[a-z][a-z0-9+.-]*:\/\//i', $url)) {
             $url = 'http://' . $url;
         }
 
-        // Embeds are public web pages, so refuse other schemes and private or reserved addresses
-        // before anything is fetched.
-        if (!EmbedClient::isFetchableUrl($url)) {
-            return ['error' => Craft::t('hyper', 'Unable to fetch embed data for “{url}”: “{message}”', [
-                'url' => $url,
-                'message' => Craft::t('hyper', 'Embed URLs must use http or https and point to a public address.'),
-            ])];
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return ['error' => Craft::t('hyper', 'Embed URLs must start with http:// or https://.')];
         }
 
         try {
             if (class_exists(CurlClient::class)) {
-                // Handle Embed v4 support. Our client checks every request the library makes,
-                // including redirects and oEmbed lookups, not just the URL given here.
-                $client = new EmbedClient($settings->embedClientSettings);
+                // Handle Embed v4 support
+                $client = new CurlClient();
+                $client->setSettings($settings->embedClientSettings);
 
                 $crawler = new Crawler($client);
                 $crawler->addDefaultHeaders($settings->embedHeaders);

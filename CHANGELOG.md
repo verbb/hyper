@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- Embed links now only fetch `http` and `https` URLs that point to public addresses, including for any redirects.
+- Embed links now only fetch `http` and `https` URLs.
 - Embed previews are now only available in the control panel.
 
 ### Fixed
