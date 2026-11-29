@@ -22,6 +22,12 @@ class FieldsController extends Controller
 
     public function actionLayoutDesigner(): Response
     {
+        // The layout designer is part of the admin-only field settings, and builds a field layout from
+        // the posted config, so keep it to admins in the CP and require a CSRF-protected POST.
+        $this->requireAdmin();
+        $this->requireCpRequest();
+        $this->requirePostRequest();
+
         $view = Craft::$app->getView();
         $request = Craft::$app->getRequest();
 
