@@ -26,6 +26,7 @@ return [
   'Email' => 'Email',
   'Embed' => 'Embed',
   'Embed Preview' => 'Embed Preview',
+  'Embed URLs must use http or https and point to a public address.' => 'Embed URLs must use http or https and point to a public address.',
   'Enable Multiple Links' => 'Enable Multiple Links',
   'Enable New Window' => 'Enable New Window',
   'Event' => 'Event',

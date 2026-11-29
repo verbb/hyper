@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Changed
+- Embed links now only fetch `http` and `https` URLs that point to public addresses, including for any redirects.
+- Embed previews are now only available in the control panel.
+
 ### Fixed
 - Fixed a high-severity object injection vulnerability.
+- Fixed a high-severity server-side request forgery vulnerability.
 
 ## 1.3.14 - 2026-07-15
 
