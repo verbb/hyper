@@ -572,8 +572,8 @@ abstract class Link extends Element implements LinkInterface
 
         // Rip out any custom text and use that. Note that this overrides `getText()`.
         // Text passed from a template is trusted and stays as-is. Stored link text is author
-        // content, so it's encoded. Existing entities such as `&nbsp;` aren't double-encoded.
-        $text = ArrayHelper::remove($attributes, 'text') ?? Html::encode((string)$this->getText(), false);
+        // content, so only simple inline formatting is kept.
+        $text = ArrayHelper::remove($attributes, 'text') ?? Html::encodeLinkText($this->getText());
 
         $attributes = $this->getLinkAttributes($attributes);
 

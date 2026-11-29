@@ -7,6 +7,7 @@ use verbb\hyper\base\Link;
 use verbb\hyper\base\LinkInterface;
 use verbb\hyper\gql\interfaces\LinkInterface as GqlLinkInterface;
 use verbb\hyper\links as linkTypes;
+use verbb\hyper\helpers\Html;
 use verbb\hyper\helpers\Plugin;
 use verbb\hyper\helpers\StringHelper;
 use verbb\hyper\models\LinkCollection;
@@ -23,7 +24,6 @@ use craft\fields\conditions\EmptyFieldConditionRule;
 use craft\helpers\App;
 use craft\helpers\ArrayHelper;
 use craft\helpers\Gql;
-use craft\helpers\Html;
 use craft\helpers\Json;
 use craft\helpers\ProjectConfig;
 use craft\models\FieldLayout;
@@ -997,7 +997,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         }
 
         // Link text is author content, shown here in element indexes and cards.
-        return Html::tag('a', Html::encode((string)$value->getText(), false), [
+        return Html::tag('a', Html::encodeLinkText($value->getText()), [
             'href' => $value->getUrl(),
             'rel' => 'noopener',
             'target' => '_blank',
