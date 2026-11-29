@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- Link text saved on a link is now cleaned when output with `getLink()`. Simple inline formatting (`<br>`, `<strong>`, `<em>`, `<b>`, `<i>`, `<i class="…">` icons, `<u>`, `<small>`, `<sub>`, `<sup>` and `<span class="…">`) and entities such as `&nbsp;` still render as before, while other HTML is removed. To output other HTML in link text, pass it from your template with `getLink({ text: '…' })`.
+- Link text shown in element index and card previews is now cleaned. Simple inline formatting and entities still render, while other HTML is removed.
 - Custom attributes with event handler names (such as `onclick`) or invalid names are no longer output. Alpine’s `@click` style attributes are still supported.
 - Embed previews are now only fetched from the control panel.
 
