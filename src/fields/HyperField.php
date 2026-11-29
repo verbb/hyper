@@ -440,7 +440,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             }
 
             $sortOrder = ArrayHelper::remove($config, 'sortOrder', $key);
-            
+
             if ($config instanceof LinkInterface) {
                 $linkType = $config;
             } else {
@@ -478,9 +478,9 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             $this->_linkTypeFields = [];
 
             if (!empty($linkTypes = $this->getLinkTypes())) {
-                
+
                 $fieldColumnPrefix = 'field_';
-                
+
                 foreach ($linkTypes as $linkType) {
                     $fields = $linkType->getCustomFields();
 
@@ -871,7 +871,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         $js = $view->clearJsBuffer();
 
         // Render the template again, but with no field context for the template for new links
-        $newLink = new $linkTypeClass;
+        $newLink = new $linkTypeClass();
         $newLink->label = 'New ' . $linkType::displayName();
 
         $view->startJsBuffer();
@@ -896,7 +896,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
     private function _normalizeLayoutConfig(array $config = []): array
     {
         // This is supremely stupid. When settings for the field layout come through when editing the field
-        // they'll contain extra info. Project Config, for some bizarre reason, strips this out - which is fine - 
+        // they'll contain extra info. Project Config, for some bizarre reason, strips this out - which is fine -
         // but doesn't re-index the array. So we end up with inconsistent `__assoc__` content in project config!
         // The way to get around this is to pass it all through the PC helpers before setting on the link.
         $layoutConfig = $config['layoutConfig'] ?? [];
@@ -996,7 +996,8 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             return '';
         }
 
-        return Html::tag('a', $value->getText(), [
+        // Link text is author content, shown here in element indexes and cards.
+        return Html::tag('a', Html::encode((string)$value->getText()), [
             'href' => $value->getUrl(),
             'rel' => 'noopener',
             'target' => '_blank',
