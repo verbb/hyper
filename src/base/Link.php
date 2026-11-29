@@ -550,15 +550,7 @@ abstract class Link extends Element implements LinkInterface
         $attributes = [];
 
         foreach ($this->customAttributes as $value) {
-            $name = trim((string)($value['attribute'] ?? ''));
-
-            // Yii renders attribute names unescaped, so skip event handlers and malformed names.
-            // A leading `@` is allowed for Alpine's `@click` shorthand.
-            if (preg_match('/^on/i', $name) || !preg_match('/^[a-zA-Z_:@][\w:.-]*$/', $name)) {
-                continue;
-            }
-
-            $attributes[$name] = $value['value'] ?? '';
+            $attributes[$value['attribute']] = $value['value'];
         }
 
         return $attributes;

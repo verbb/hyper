@@ -4,7 +4,6 @@
 
 ### Changed
 - Link text shown in element index and card previews is now cleaned. Simple inline formatting and entities still render, while other HTML is removed.
-- Custom attributes with event handler names (such as `onclick`) or invalid names are no longer output. Alpine’s `@click` style attributes are still supported.
 - Embed previews are now only fetched from the control panel.
 
 ### Fixed
