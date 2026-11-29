@@ -28,7 +28,7 @@ class Html extends CraftHtml
         // No definition ID is set, because Craft edits the raw definition and HTML Purifier
         // refuses to cache that.
         return HtmlPurifier::process($text, [
-            'HTML.Allowed' => 'b,strong,i,em,u,small,sub,sup,br,span[class]',
+            'HTML.Allowed' => 'b,strong,i[class],em,u,small,sub,sup,br,span[class]',
         ]);
     }
 }
