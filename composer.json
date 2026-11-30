@@ -73,7 +73,7 @@
     "extra": {
         "name": "Hyper",
         "handle": "hyper",
-        "changelogUrl": "https://raw.githubusercontent.com/verbb/hyper/beta/CHANGELOG.md",
+        "changelogUrl": "https://raw.githubusercontent.com/verbb/hyper/craft-5/CHANGELOG.md",
         "class": "verbb\\hyper\\Hyper"
     }
 }
