@@ -7,7 +7,7 @@
 - Embed previews are now only available in the control panel.
 
 ### Fixed
-- Fixed a high-severity object injection vulnerability.
+- Fixed a high-severity object injection vulnerability. ([GHSA-2gxx-6w53-f6h2](https://github.com/verbb/hyper/security/advisories/GHSA-2gxx-6w53-f6h2))
 - Fixed a high-severity server-side request forgery vulnerability.
 
 ## 1.3.14 - 2026-07-15
