@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.15 - 2026-11-30
 
 ### Changed
 - Embed links now only fetch `http` and `https` URLs.
