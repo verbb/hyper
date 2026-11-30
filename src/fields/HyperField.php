@@ -11,6 +11,9 @@ use verbb\hyper\gql\resolvers\LinkedElement;
 use verbb\hyper\helpers\CpInputContext;
 use verbb\hyper\helpers\Plugin;
 use verbb\hyper\helpers\StringHelper;
+use verbb\hyper\integrations\HyperFieldMcp;
+use verbb\hyper\integrations\McpInputSchemaFieldInterface;
+use verbb\hyper\integrations\McpOutputFieldInterface;
 use verbb\hyper\links as linkTypes;
 use verbb\hyper\models\LinkCollection;
 use verbb\hyper\models\LinkInstance;
@@ -42,6 +45,7 @@ use craft\helpers\Gql;
 use craft\helpers\Html;
 use craft\helpers\Json;
 use craft\helpers\ProjectConfig;
+use craft\mcp\McpOutputContext;
 use craft\models\FieldLayout;
 use craft\validators\ArrayValidator;
 use craft\web\View;
@@ -55,7 +59,7 @@ use Throwable;
 use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 
-class HyperField extends Field implements ThumbableFieldInterface, MergeableFieldInterface, PreviewableFieldInterface, EagerLoadingFieldInterface
+class HyperField extends Field implements ThumbableFieldInterface, MergeableFieldInterface, PreviewableFieldInterface, EagerLoadingFieldInterface, McpOutputFieldInterface, McpInputSchemaFieldInterface
 {
     // Static Methods
     // =========================================================================
@@ -1016,6 +1020,22 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
                 );
             },
         ];
+    }
+
+    /**
+     * Craft 5.12.1+ calls this for MCP tools. On earlier Craft versions it's an ordinary unused method.
+     */
+    public function getMcpValue(mixed $value, ElementInterface $element, McpOutputContext $context): mixed
+    {
+        return HyperFieldMcp::getValue($this, $value, $element, $context);
+    }
+
+    /**
+     * Craft 5.12+ calls this to describe the values MCP tools can write.
+     */
+    public function getInputSchema(): array
+    {
+        return HyperFieldMcp::getInputSchema($this);
     }
 
     public function getElementValidationRules(): array

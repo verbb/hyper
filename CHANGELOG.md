@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Added support for Craft’s MCP server on Craft 5.12.1 or later. AI clients can read Hyper fields as a list of links with their destinations, text, attributes and custom fields, and write them through Craft’s `elements_create` and `elements_update` tools. See [MCP](https://verbb.io/craft-plugins/hyper/docs/v3/integrations/mcp).
+
 ## 3.2.1 - 2026-11-30
 
 ### Changed
