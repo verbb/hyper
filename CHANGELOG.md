@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.1 - 2026-11-30
+
+### Changed
+- Point the changelog URL at the craft-5 branch.
+
 ## 3.2.0 - 2026-11-29
 
 ### Added
