@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.19 - 2026-11-30
 
 ### Changed
 - Link text shown in element index and card previews is now cleaned. Simple inline formatting and entities still render, while other HTML is removed.
