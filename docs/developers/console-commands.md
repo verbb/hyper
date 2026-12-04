@@ -134,6 +134,7 @@ Runs every instance of a Hyper field through Hyper’s content API without chang
 | `--include-nested` | Set to `0` to skip instances of the field inside Matrix, Neo, Super Table and Vizy fields. | `1` |
 | `--element-ids` | A comma-separated list of owner element IDs to limit the command to. | All owners |
 | `--content-contains` | Only process owners whose stored link data contains this text. | |
+| `--delay` | The number of seconds to wait between fetches, such as `2` or `0.5`. | `0` |
 
 ```shell
 php craft hyper/content/modify --field=navLinks
@@ -167,6 +168,8 @@ Fetches the metadata of Embed links again and saves it, for links whose stored e
 
 The dry run lists the links it would refresh without contacting any provider. With `--dry-run=0`, Hyper fetches each URL once, applying the link type’s allowed domains, and saves the result on every element, draft and revision that uses it. If a fetch fails, the command reports the error and carries on with the other links, so you can run it again later for the ones that failed.
 
+Providers such as YouTube limit how many requests they accept in a short time. When a provider responds that it's limiting requests or is unavailable, the command reports those links as failed and leaves them unchanged. Use `--delay` to space out the requests, and run the command again later for any that failed.
+
 | Option | Description | Default |
 | --- | --- | --- |
 | `--field` | The handle of a Hyper field to process. | Every Hyper field with an Embed link type |
@@ -179,6 +182,7 @@ The dry run lists the links it would refresh without contacting any provider. Wi
 php craft hyper/content/refresh-embeds
 php craft hyper/content/refresh-embeds --dry-run=0
 php craft hyper/content/refresh-embeds --field=videos --element-ids=12,48 --dry-run=0
+php craft hyper/content/refresh-embeds --delay=2 --dry-run=0
 ```
 :::
 

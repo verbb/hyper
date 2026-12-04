@@ -74,6 +74,11 @@ class EmbedClient implements ClientInterface
             $response = $this->requestPinned($this->_withOriginHeaders($request), $ips[0]);
             $status = $response->getStatusCode();
 
+            // A rate-limited or unavailable provider serves a holding page, such as a CAPTCHA, in place of the content.
+            if (in_array($status, [429, 503], true)) {
+                throw new RuntimeException("Embed provider responded with HTTP {$status}. Try again later.");
+            }
+
             if (!in_array($status, [301, 302, 303, 307, 308], true)) {
                 return $response->withHeader('Content-Location', (string)$uri);
             }
@@ -161,6 +166,7 @@ class EmbedClient implements ClientInterface
 
                 if ($headerBytes > 65536) {
                     $tooLarge = true;
+
                     return 0;
                 }
 
@@ -180,10 +186,12 @@ class EmbedClient implements ClientInterface
                 // Enforce bytes actually received/decompressed, independent of Content-Length/Range.
                 if (strlen($body) + $length > 2 * 1024 * 1024 || $this->_bytes > 8 * 1024 * 1024) {
                     $tooLarge = true;
+
                     return 0;
                 }
 
                 $body .= $chunk;
+
                 return $length;
             },
         ]);

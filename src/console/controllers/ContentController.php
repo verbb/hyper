@@ -49,7 +49,13 @@ class ContentController extends Controller
      */
     public ?string $contentContains = null;
 
+    /**
+     * @var float Seconds to wait between embed fetches, for providers that limit how often they can be called.
+     */
+    public float $delay = 0;
+
     private array $_fetchedEmbedData = [];
+    private bool $_hasFetched = false;
 
 
     // Public Methods
@@ -63,6 +69,10 @@ class ContentController extends Controller
         $options[] = 'includeNested';
         $options[] = 'elementIds';
         $options[] = 'contentContains';
+
+        if ($actionID === 'refresh-embeds') {
+            $options[] = 'delay';
+        }
 
         return $options;
     }
@@ -404,6 +414,11 @@ class ContentController extends Controller
             return $this->_fetchedEmbedData[$key] = ['error' => Craft::t('hyper', 'URL domain not allowed.')];
         }
 
+        if ($this->_hasFetched && $this->delay > 0) {
+            usleep((int)round($this->delay * 1000000));
+        }
+
+        $this->_hasFetched = true;
         $data = Embed::fetchEmbedData($url, $link->getEffectiveAllowedDomains());
 
         if (!isset($data['error'])) {

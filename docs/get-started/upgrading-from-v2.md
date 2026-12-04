@@ -46,7 +46,7 @@ php craft hyper/content/refresh-embeds
 php craft hyper/content/refresh-embeds --dry-run=0
 ```
 
-Hyper fetches each URL once, applying the link type’s allowed domains and your `embedHeaders` setting, and saves the signed result on every element, draft and revision that uses it. The command reports any link it couldn’t fetch, such as a video the provider no longer serves, and that link stays a plain link. The command updates content, so run it in each environment after updating. [Console Commands](/developers/console-commands) lists the options for limiting it to one field or to particular elements.
+Hyper fetches each URL once, applying the link type’s allowed domains and your `embedHeaders` setting, and saves the signed result on every element, draft and revision that uses it. The command reports any link it couldn’t fetch, such as a video the provider no longer serves, and that link stays a plain link. If you have many links to one provider, such as YouTube, add `--delay=2` so the provider doesn’t start limiting requests partway through. The command updates content, so run it in each environment after updating. [Console Commands](/developers/console-commands) lists the options for limiting it to one field or to particular elements.
 
 Check a page that shows an embed, then run the dry run again. It should report no links left to refresh, apart from any that failed.
 

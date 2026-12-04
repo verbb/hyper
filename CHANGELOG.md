@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Added the `--delay` option to the `hyper/content/refresh-embeds` console command, which waits between fetches for providers that limit how often they can be called. ([#302](https://github.com/verbb/hyper/issues/302))
+
+### Fixed
+
+- Fixed Embed links saving a provider’s rate-limit page, such as YouTube’s reCAPTCHA check, in place of the video when the provider limited requests during `hyper/content/refresh-embeds` or a control panel preview. These links now report the error and keep their stored value. ([#302](https://github.com/verbb/hyper/issues/302))
+
 ## 3.3.0 - 2026-12-02
 
 ### Added

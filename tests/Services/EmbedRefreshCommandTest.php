@@ -237,6 +237,42 @@ it('reports a failed fetch for its link and continues with the others', function
     expect(refreshEmbedsRaw($failing->id, $field))->toBe($before);
 });
 
+it('keeps the stored link when the provider is rate limiting or unavailable', function(string $url, string $status) {
+    $field = F::hyperField(['linkTypes' => [Embed::class]]);
+    $entry = refreshEmbedsStoredEntry(F::entrySection($field), $field, refreshEmbedsLegacyValue($url));
+    $before = refreshEmbedsRaw($entry->id, $field);
+
+    $controller = refreshEmbedsRun($field, dryRun: false);
+
+    // The holding page must not replace the link's URL or embed code, and the link stays unsigned so a later run retries it.
+    expect($controller->output)
+        ->toContain("Couldn’t refresh element {$entry->id}, site {$entry->siteId}: {$url}: ")
+        ->toContain("HTTP {$status}. Try again later.")
+        ->toContain("Refreshed: 0\nFailed: 1");
+    expect(refreshEmbedsRaw($entry->id, $field))->toBe($before);
+    expect(refreshEmbedsLink($entry->id, $field)->getLinkUrl())->toBe($url);
+    expect(Embed::fetchEmbedData($url))->toHaveKey('error');
+})->with([
+    'rate-limit redirect' => ['http://synthetic.test/rate-limited', '429'],
+    'unavailable oEmbed endpoint' => ['http://synthetic.test/unavailable-page', '503'],
+]);
+
+it('waits between fetches when given a delay', function() {
+    $field = F::hyperField(['linkTypes' => [Embed::class]]);
+    $section = F::entrySection($field);
+    refreshEmbedsStoredEntry($section, $field, refreshEmbedsLegacyValue('http://synthetic.test/embed-page?1'));
+    refreshEmbedsStoredEntry($section, $field, refreshEmbedsLegacyValue('http://synthetic.test/embed-page?2'));
+
+    $start = microtime(true);
+    $controller = refreshEmbedsRun($field, dryRun: false, settings: ['delay' => 0.5]);
+
+    // Two fetches have one gap between them.
+    expect(microtime(true) - $start)->toBeGreaterThanOrEqual(0.5);
+    expect($controller->output)->toContain('Refreshed: 2');
+    expect(refreshEmbedsController()->options('refresh-embeds'))->toContain('delay');
+    expect(refreshEmbedsController()->options('modify'))->not->toContain('delay');
+});
+
 it('refuses embed URLs outside the allowed domains without a request', function() {
     $settings = Hyper::$plugin->getSettings();
     $domains = $settings->embedAllowedDomains;

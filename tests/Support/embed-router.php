@@ -1,6 +1,20 @@
 <?php
 // Local test server only. The streaming response deliberately ignores Range.
-if (str_contains($_SERVER['REQUEST_URI'], 'compressed')) {
+if (str_contains($_SERVER['REQUEST_URI'], 'sorry/index')) {
+    // A provider's rate-limit holding page, reached by redirect, as YouTube sends to google.com/sorry.
+    http_response_code(429);
+    header('Content-Type: text/html');
+    echo '<html><head><title>Sorry...</title></head><body>Our systems have detected unusual traffic.</body></html>';
+} elseif (str_contains($_SERVER['REQUEST_URI'], 'rate-limited')) {
+    header('Location: http://sorry.test/sorry/index?continue=' . rawurlencode('http://synthetic.test' . $_SERVER['REQUEST_URI']), true, 302);
+} elseif (str_contains($_SERVER['REQUEST_URI'], 'unavailable-oembed')) {
+    http_response_code(503);
+    header('Content-Type: text/html');
+    echo '<html><body>Service unavailable</body></html>';
+} elseif (str_contains($_SERVER['REQUEST_URI'], 'unavailable-page')) {
+    header('Content-Type: text/html');
+    echo '<html><head><title>Synthetic page</title><link rel="alternate" type="application/json+oembed" href="http://synthetic.test/unavailable-oembed"></head><body></body></html>';
+} elseif (str_contains($_SERVER['REQUEST_URI'], 'compressed')) {
     header('Content-Encoding: gzip');
     header('Content-Type: text/plain');
     echo gzencode(str_repeat('x', 3 * 1024 * 1024));
