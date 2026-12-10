@@ -989,7 +989,8 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
 
     public function getEagerLoadingGqlConditions(): ?array
     {
-        return null;
+        // Craft treats `null` as "deny all", and matches plans by global handle, so a nested field using this handle would load nothing.
+        return [];
     }
 
     public function getContentGqlType(): Type|array
