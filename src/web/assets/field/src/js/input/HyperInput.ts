@@ -144,7 +144,10 @@ export class HyperInput {
         this.container.addEventListener('change', this.captureUserEdit, true);
         this.container.addEventListener('input', this.syncEarlyUserEdit);
         this.container.addEventListener('change', this.syncEarlyUserEdit);
-        this.unregisterSubmitSync = registerHyperInputSync(this.container, () => this.syncStore(true));
+        this.unregisterSubmitSync = registerHyperInputSync(this.container, () => {
+            this.blocks.forEach(block => block.flushPendingPortalChanges());
+            this.syncStore(true);
+        });
         ensureElementEditorSerializeHook(fieldRoot);
 
         // Matrix inserts the field HTML before Hyper's deferred ElementEditor batch mounts its

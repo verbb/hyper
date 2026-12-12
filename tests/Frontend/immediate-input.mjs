@@ -53,7 +53,7 @@ try {
             },
             formObserver: {_serialize() {}},
         });
-        for (const id of ['edited', 'untouched']) {
+        for (const id of ['edited', 'untouched', 'sameTurn', 'debounced']) {
             const value = [{linkTypeHandle: 'url', linkValue: 'https://example.test/original', fields: {unrendered: 'retain'}}];
             const field = document.createElement('section');
             field.className = 'hyper-input-component';
@@ -132,6 +132,22 @@ try {
     for (const {expected, stored} of samples) {
         assert.equal(stored.linkValue ?? '', expected, 'Parent reads the current edit before the event returns');
         assert.equal(stored.fields.unrendered, 'retain');
+    }
+    assert.equal(await page.locator('#untouched [data-hyper-store]').inputValue(), untouched);
+    // A widget can change its submitted controls without firing input or change.
+    // Capture the form both before observer delivery and during the debounce.
+    for (const id of ['sameTurn', 'debounced']) {
+        const posted = await page.evaluate(async id => {
+            const input = document.querySelector('#' + id + ' .url');
+            const replacement = input.cloneNode();
+            replacement.value = '/updated-' + id;
+            input.replaceWith(replacement);
+            if (id === 'debounced') await Promise.resolve();
+            const data = new URLSearchParams($('#owner').data('elementEditor').serializeForm());
+            return JSON.parse(data.get('fields[' + id + ']'))[0];
+        }, id);
+        assert.equal(posted.linkValue, '/updated-' + id);
+        assert.equal(posted.fields.unrendered, 'retain');
     }
     assert.equal(await page.locator('#untouched [data-hyper-store]').inputValue(), untouched);
     await page.evaluate(() => instances.forEach(instance => instance.destroy()));

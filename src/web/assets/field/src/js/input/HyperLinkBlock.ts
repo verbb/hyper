@@ -99,6 +99,14 @@ export class HyperLinkBlock {
         this.watchPortal();
     }
 
+    /** The host can serialize before the observer or its debounce has published widget edits. */
+    flushPendingPortalChanges(): void {
+        if (this.portalObserver) {
+            this.queuePortalChanges(this.portalObserver.takeRecords());
+            this.emitChangeDebounced.flush();
+        }
+    }
+
     refreshConditions(): void {
         this.conditionalLayout?.schedule();
     }
@@ -566,18 +574,7 @@ export class HyperLinkBlock {
 
         this.lastPortalValue = this.getLinkData();
 
-        this.portalObserver = new MutationObserver((mutations) => {
-            if (this.suppressPortalSync) {
-                return;
-            }
-
-            // Ignore layout-chrome attribute noise (tab panes toggle `.hidden` / aria).
-            if (!mutations.some((mutation) => isPortalContentMutation(mutation, portal))) {
-                return;
-            }
-
-            this.emitChangeDebounced();
-        });
+        this.portalObserver = new MutationObserver(mutations => this.queuePortalChanges(mutations));
 
         this.portalObserver.observe(portal, {
             childList: true,
@@ -602,6 +599,15 @@ export class HyperLinkBlock {
 
             this.emitPortalChange();
         });
+    }
+
+    private queuePortalChanges(mutations: MutationRecord[]): void {
+        if (!mutations.length || this.suppressPortalSync) return;
+
+        const portal = this.el.querySelector<HTMLElement>('[data-hyper-portal]');
+        if (portal && mutations.some(mutation => isPortalContentMutation(mutation, portal))) {
+            this.emitChangeDebounced();
+        }
     }
 
     private emitPortalChange(): void {
