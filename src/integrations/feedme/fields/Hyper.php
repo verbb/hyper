@@ -50,11 +50,7 @@ class Hyper extends Field implements FieldInterface
         $linkPath = $this->_getLinkPath($fields);
 
         foreach ($this->feedData as $nodePath => $value) {
-            // Get the field mapping info for this node in the feed
-            $fieldInfo = $this->_getFieldMappingInfoForNodePath($nodePath, $fields);
-
-            // If this is data concerning our Super Table field and blocks
-            if ($fieldInfo) {
+            foreach ($this->_getFieldMappingsForNodePath($nodePath, $fields) as $fieldInfo) {
                 $subFieldHandle = $fieldInfo['subFieldHandle'];
                 $subFieldInfo = $fieldInfo['subFieldInfo'];
                 $isComplexField = $fieldInfo['isComplexField'];
@@ -96,6 +92,7 @@ class Hyper extends Field implements FieldInterface
                 if ($isComplexField) {
                     $complexFields[$key]['info'] = $subFieldInfo;
                     $complexFields[$key]['data'][$nodePath] = $value;
+
                     continue;
                 }
 
@@ -227,6 +224,7 @@ class Hyper extends Field implements FieldInterface
                     unset($result[$handle]);
                 }
             }
+
             $fullResults[] = $result;
         }
 
@@ -252,7 +250,7 @@ class Hyper extends Field implements FieldInterface
         return [];
     }
 
-    private function _getFieldMappingInfoForNodePath($nodePath, $fields): ?array
+    private function _getFieldMappingsForNodePath($nodePath, $fields): iterable
     {
         $feedPath = preg_replace('/(\/\d+\/)/', '/', $nodePath);
         $feedPath = preg_replace('/^(\d+\/)|(\/\d+)/', '', $feedPath);
@@ -262,31 +260,16 @@ class Hyper extends Field implements FieldInterface
 
             $nestedFieldNodes = Hash::extract($subFieldInfo, 'fields.{*}.node');
 
-            if ($nestedFieldNodes) {
-                foreach ($nestedFieldNodes as $nestedFieldNode) {
-                    if ($feedPath == $nestedFieldNode) {
-                        return [
-                            'subFieldHandle' => $subFieldHandle,
-                            'subFieldInfo' => $subFieldInfo,
-                            'nodePath' => $nodePath,
-                            'isComplexField' => true,
-                        ];
-                    }
-                }
-            }
+            $isComplexField = in_array($feedPath, $nestedFieldNodes);
 
-            // if ($feedPath == $node || $node === 'usedefault') {
-            if ($feedPath == $node) {
-                return [
+            if ($isComplexField || $feedPath == $node) {
+                yield [
                     'subFieldHandle' => $subFieldHandle,
                     'subFieldInfo' => $subFieldInfo,
-                    'nodePath' => $nodePath,
-                    'isComplexField' => false,
+                    'isComplexField' => $isComplexField,
                 ];
             }
         }
-
-        return null;
     }
 
     private function _parseSubField($feedData, $subFieldHandle, $subFieldInfo): mixed

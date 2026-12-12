@@ -37,6 +37,7 @@ it('imports ordered links and custom fields through the registered Feed Me mappe
         'type' => ['node' => 'usedefault', 'default' => 'entry'],
         'linkValue' => ['node' => 'links/id'],
         'linkText' => ['node' => 'links/text'],
+        'linkTitle' => ['node' => 'links/text'],
         $caption->handle => ['node' => 'links/caption', 'default' => 'Unused default'],
     ]];
     $mapper->feedData = [];
@@ -55,6 +56,7 @@ it('imports ordered links and custom fields through the registered Feed Me mappe
             expect($imported->getElement()->id)->toBe($selected[$i]->id);
             expect($imported->getUrl())->toBe($selected[$i]->getUrl());
             expect($imported->getLinkText())->toBe('Link ' . $i);
+            expect($imported->getLinkTitle())->toBe('Link ' . $i);
             expect($imported->getFieldValue($caption->handle))->toBe('Caption ' . $i);
         }
         expect(array_map('intval', LinkRelation::find()->select('targetId')->where(['ownerId' => $owner->id])->orderBy('sortOrder')->column()))->toBe(array_map(fn($target) => $target->id, $selected));
