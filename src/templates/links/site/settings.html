@@ -7,6 +7,9 @@
     required: true,
     showAllOption: true,
     values: linkType.sites,
-    options: linkType.siteOptions,
+    options: craft.app.sites.getAllSites()
+        | filter(site => site.hasUrls)
+        | sort((a, b) => a.name <=> b.name)
+        | map(site => { label: site.name, value: site.uid }),
     errors: linkType.getErrors('sites'),
 }) }}
