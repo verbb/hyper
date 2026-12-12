@@ -65,3 +65,39 @@ it('preserves native link IDs relations and downloads through migration and resa
         }
     }
 });
+
+it('preserves native URL and SMS link choices in either field order', function(array $types) {
+    $source = new craft\fields\Link(['name' => 'Contact', 'handle' => F::handle('contact'), 'types' => $types]);
+    expect(Craft::$app->fields->saveField($source))->toBeTrue();
+    $section = F::entrySectionWithField($source);
+    $owners = [];
+    foreach (['sms' => 'sms:+15550100000', 'url' => 'https://example.test/contact'] as $kind => $url) {
+        $owners[$kind] = F::plainEntry($section, $kind, [$source->handle => ['type' => $kind, 'value' => $url]])->id;
+    }
+    expect(Hyper::$plugin->createMigrator(MigrateCraftLinkField::class)->run()->ok)->toBeTrue();
+    expect(Hyper::$plugin->createMigrator(MigrateCraftLinkContent::class)->run()->ok)->toBeTrue();
+    Craft::$app->set('fields', new \craft\services\Fields());
+    Craft::$app->set('entries', new \craft\services\Entries());
+    foreach ($owners as $kind => $id) {
+        $link = Entry::find()->id($id)->one()->getFieldValue($source->handle)->first();
+        expect($link->handle)->toBe($kind);
+    }
+})->with([[['sms', 'url']], [['url', 'sms']]]);
+
+it('resolves still-native rows against previously saved field settings', function(array $choices, array $expected) {
+    $config = [];
+    foreach ($choices as $handle => $label) {
+        $choice = new \verbb\hyper\links\Url(['handle' => $handle, 'label' => $label, 'isCustom' => $handle !== 'url']);
+        $config[] = F::linkTypeConfig($choice);
+    }
+    $field = F::hyperFieldWithLinkTypes($config);
+    $step = new MigrateCraftLinkContent();
+    foreach (['sms' => 'sms:+15550100000', 'url' => 'https://example.test/contact'] as $kind => $url) {
+        $rows = $step->convertModel($field, ['type' => $kind, 'value' => $url]);
+        expect($rows[0]['linkTypeHandle'])->toBe($expected[$kind]);
+    }
+})->with([
+    [['url' => 'SMS', 'oldRandom' => 'URL'], ['sms' => 'url', 'url' => 'oldRandom']],
+    [['url' => 'URL', 'oldRandom' => 'SMS'], ['sms' => 'oldRandom', 'url' => 'url']],
+    [['third' => 'Other', 'url' => 'SMS', 'sms' => 'Text message'], ['sms' => 'sms', 'url' => 'url']],
+]);

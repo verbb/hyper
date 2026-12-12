@@ -67,14 +67,19 @@ class MigrateCraftLinkField extends PluginFieldMigration
 
                 if (!$linkTypeClass) {
                     $this->stdout("    > Skipping unknown Craft link type “{$typeId}”.", Console::FG_YELLOW);
+
                     continue;
                 }
 
                 $linkType = new $linkTypeClass();
                 $linkType->label = $this->_labelForCraftType($typeId, $linkTypeClass);
-                $linkType->handle = self::getLinkTypeHandle($types, $linkTypeClass::typeKey());
+                // Keep the two native choices identifiable when they share Hyper's URL class.
+                $handle = $typeId === 'sms' && $linkTypeClass === linkTypes\Url::class && in_array('url', $allowedTypes, true)
+                    ? 'sms'
+                    : $linkTypeClass::typeKey();
+                $linkType->handle = self::getLinkTypeHandle($types, $handle);
                 $linkType->enabled = true;
-                // A duplicate of the same kind was handed a random handle → it's a custom instance.
+                // A second link type of the same kind has its own handle, so it's a custom instance.
                 $linkType->isCustom = $linkType->handle !== $linkTypeClass::typeKey();
 
                 $craftTypeSettings = $typeSettings[$typeId] ?? [];
@@ -123,6 +128,7 @@ class MigrateCraftLinkField extends PluginFieldMigration
 
             if (!$newField->validate()) {
                 $this->stdout(Json::encode($newField->getErrors()) . PHP_EOL, Console::FG_RED);
+
                 continue;
             }
 
@@ -178,6 +184,7 @@ class MigrateCraftLinkField extends PluginFieldMigration
             foreach ($elements as $element) {
                 if ($element instanceof \verbb\hyper\fieldlayoutelements\ClassesField) {
                     $hasClasses = true;
+
                     break;
                 }
             }

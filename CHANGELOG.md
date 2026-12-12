@@ -10,6 +10,7 @@
 
 - Fixed GraphQL returning an empty list for Matrix and other eager-loaded fields that share their handle with a Hyper field, such as a nested Matrix field whose layout handle matches a Hyper field inside it. ([#303](https://github.com/verbb/hyper/issues/303))
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.
+- Fixed migrating a Craft Link field with both SMS and URL turned on giving every SMS and URL link the same link type. Links already migrated keep the link type they were given.
 
 ## 3.3.1 - 2026-12-05
 

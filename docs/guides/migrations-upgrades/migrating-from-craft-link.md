@@ -33,5 +33,6 @@ Label, URL suffix, title, classes, aria-label, and `_blank` target map onto Hype
 ## Notes
 
 - Element link values stored as `{craft\elements\Entry:123@1}` are parsed into Hyper element IDs + site.
+- When a Craft Link field has both SMS and URL turned on, SMS links get their own URL link type with the handle `sms`.
 - Unknown Craft link types can be remapped with `PluginMigration::EVENT_MODIFY_LINK_TYPE` (same event as Linkit / Typed Link).
 - Source Craft Link fields are converted in place to Hyper fields (type + settings). Content JSON is rewritten on the content step.

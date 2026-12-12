@@ -5,6 +5,7 @@ use verbb\hyper\base\ElementLink;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\links as linkTypes;
 
+use Craft;
 use craft\fields\Link as CraftLinkField;
 use craft\fields\linktypes\BaseLinkType;
 use craft\fields\linktypes\Url as CraftUrlLinkType;
@@ -73,14 +74,29 @@ class MigrateCraftLinkContent extends PluginContentMigration
         $link->handle = $linkTypeClass::typeKey();
         $link->field = $field;
 
-        // Prefer the field’s configured handle when present
-        foreach ($field->getLinkTypes() as $configured) {
-            if ($configured::class === $linkTypeClass && $configured->enabled) {
-                $link->handle = $configured->handle;
+        $choices = array_values(array_filter($field->getLinkTypes(), fn($type) => $type::class === $linkTypeClass && $type->enabled));
+        $configured = $choices[0] ?? null;
 
-                break;
+        if ($linkTypeClass === linkTypes\Url::class && count($choices) > 1 && in_array($typeId, ['url', 'sms'], true)) {
+            $byHandle = array_column($choices, null, 'handle');
+
+            if (isset($byHandle['sms'], $byHandle['url'])) {
+                $configured = $byHandle[$typeId];
+            } else {
+                // Older field conversions used a generated handle for one choice. The labels are the only native type information left.
+                $label = $typeId === 'sms' ? Craft::t('hyper', 'SMS') : linkTypes\Url::displayName();
+
+                foreach ($choices as $choice) {
+                    if ($choice->label === $label) {
+                        $configured = $choice;
+
+                        break;
+                    }
+                }
             }
         }
+
+        $link->handle = $configured->handle ?? $link->handle;
 
         if ($link instanceof ElementLink) {
             $parsed = $this->_parseCraftElementValue((string)$value);
