@@ -9,6 +9,7 @@
 - Fixed Feed Me imports only filling in the first of several link settings mapped to the same feed node.
 - Fixed `like` and `not like` link collection filters treating accented capital and lowercase letters as different.
 - Fixed the Site link type settings only listing the sites already selected, so others couldn't be added.
+- Fixed a low-severity reverse tabnabbing vulnerability.
 
 ## 3.3.2 - 2026-12-11
 

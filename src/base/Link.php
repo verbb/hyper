@@ -929,6 +929,21 @@ abstract class Link extends Element implements LinkInterface
                 }
             }
 
+            // `opener` gives the linked page access to the one that opened it, which only a site's own
+            // template should choose. Keep the author's other values.
+            if ($lowerName === 'rel' && is_string($attributeValue)) {
+                $tokens = preg_split('/\s+/', $attributeValue, -1, PREG_SPLIT_NO_EMPTY);
+                $allowed = array_filter($tokens, static fn(string $token): bool => strcasecmp($token, 'opener') !== 0);
+
+                if ($tokens && !$allowed) {
+                    continue;
+                }
+
+                if (count($allowed) !== count($tokens)) {
+                    $attributeValue = implode(' ', $allowed);
+                }
+            }
+
             // A blank download filename still enables downloading. Keep its
             // stored value textual so editable-table resaves preserve that intent.
             if ($lowerName === 'download' && $attributeValue === '') {

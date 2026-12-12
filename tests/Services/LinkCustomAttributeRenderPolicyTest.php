@@ -46,3 +46,26 @@ it('applies the URL policy to form destinations and keeps tag() content keys out
     expect($view->renderString('{{ tag("a", link.getLinkAttributes({ html: "<b>Bold</b>" })) }}', ['link' => $link]))
         ->toContain('><b>Bold</b></a>');
 });
+
+it('removes opener from a saved rel without changing its other values', function(string $value, ?string $expected, bool $newWindow) {
+    $link = new Url(['linkValue' => 'https://example.test/rel', 'linkText' => 'Read more', 'newWindow' => $newWindow]);
+    $link->customAttributes = [['attribute' => 'Rel', 'value' => $value]];
+
+    expect($link->getCustomAttributes()['Rel'] ?? null)->toBe($expected);
+    expect((string)$link->getLink())->not->toMatch('/(?<!no)opener/i');
+
+    // A site's own template can still opt in.
+    expect((string)$link->getLink(['rel' => 'opener']))->toContain('rel="opener"');
+})->with([
+    'only opener' => ['opener', null, false],
+    'only opener in a new window' => ['opener', null, true],
+    'with other values' => ["nofollow  OPENER\tme", 'nofollow me', true],
+    'noopener is kept' => ['noopener sponsored', 'noopener sponsored', true],
+]);
+
+it('keeps the new window protection when a saved rel only holds opener', function() {
+    $link = new Url(['linkValue' => 'https://example.test/rel', 'linkText' => 'Read more', 'newWindow' => true]);
+    $link->customAttributes = [['attribute' => 'rel', 'value' => 'opener']];
+
+    expect((string)$link->getLink())->toContain('rel="noopener noreferrer"');
+});
