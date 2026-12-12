@@ -205,3 +205,11 @@ it('disambiguates native attributes from custom fields and rejects relation comp
     expect($links->where(['fields.type' => 'Custom type'])->count())->toBe(1);
     expect(fn() => $links->where([$related->handle => 'not a scalar'])->all())->toThrow(InvalidArgumentException::class);
 });
+
+it('matches accented letters without case for substring filters', function() {
+    $field = F::hyperField();
+    $links = $field->normalizeValue([F::urlLinkPayload('/school', 'École primaire')]);
+
+    expect($links->where(['like', 'linkText', 'école'])->count())->toBe(1)
+        ->and($links->where(['not like', 'linkText', 'école'])->count())->toBe(0);
+});

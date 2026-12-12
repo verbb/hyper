@@ -90,8 +90,8 @@ class LinkCollectionFilter
                 'not in' => !in_array($actual, $expected),
                 'between' => $actual !== null && $actual >= $expected && $actual <= $upper,
                 'not between' => $actual !== null && ($actual < $expected || $actual > $upper),
-                'like' => $actual !== null && stripos((string)$actual, (string)$expected) !== false,
-                'not like' => $actual !== null && stripos((string)$actual, (string)$expected) === false,
+                'like' => $actual !== null && mb_stripos((string)$actual, (string)$expected, 0, 'UTF-8') !== false,
+                'not like' => $actual !== null && mb_stripos((string)$actual, (string)$expected, 0, 'UTF-8') === false,
             };
         };
     }
