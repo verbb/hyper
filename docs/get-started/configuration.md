@@ -108,7 +108,7 @@ The schemes `javascript`, `data` and `vbscript` are always blocked. See [Additio
 
 ## Embed Domains
 
-For a video-only field, set **Allowed Domains** on its Embed link type. If the type’s list is empty, Hyper uses `embedAllowedDomains` from this file instead. Enter domains without a scheme or path. A domain such as `youtube.com` also permits its subdomains, but not unrelated hosts whose names contain that string.
+For a video-only field, set **Allowed Domains** on its Embed link type. If the type’s list is empty, Hyper uses `embedAllowedDomains` from this file instead. Enter domains without a scheme or path. A domain such as `youtube.com` also permits its subdomains, but not unrelated hosts whose names contain that string. A leading `www.` is ignored, so `www.youtube.com` permits the same hosts as `youtube.com`.
 
 Embed pages may fetch metadata and images from other hosts. Include the provider’s required secondary domains, such as `ytimg.com` for YouTube thumbnails. For example, a `config/hyper.php` file allowing these YouTube domains would contain:
 
