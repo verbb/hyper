@@ -64,7 +64,7 @@ These field layout elements ship with Hyper. Add them per link type under the Hy
 | **Classes** | `classes` | `classes` | HTML `class` attribute. |
 | **Url Suffix** | `urlSuffix` | `urlSuffix` | Appended to resolved URL (`?query`, `#fragment`, path segments). |
 | **Custom Attributes** | `customAttributes` | `getCustomAttributes()`, `customAttributes` | HTML attribute name/value pairs. `getCustomAttributes()` and rendered links leave out invalid names and event-handler attributes. `customAttributes` holds the saved rows unvalidated. |
-| **New Window** | `newWindow` | `newWindow`, `target` | Lightswitch in the layout. **Not** in the default layout (same as ARIA Label). When added, the header icon is hidden for that link type. Field setting **Enable New Window in Header** must still be on. |
+| **New Window** | `newWindow` | `newWindow`, `target` | Lightswitch in the layout. **Not** in the default layout (same as ARIA Label). When added, the header switch is hidden for that link type. Field setting **Enable New Window in Header** must still be on. |
 | **Embed Preview** | — | — | CP-only preview for Embed link types. |
 
 Custom Craft fields and UI elements can be added to the layout. Values serialise into the link’s custom field content keyed by layout element UID.

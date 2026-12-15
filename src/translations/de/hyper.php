@@ -97,7 +97,7 @@ return [
   'Value' => 'Wert',
   'Variant' => 'Variante',
   'Whether the link should open in a new window.' => 'Ob der Link in einem neuen Fenster geöffnet werden soll.',
-  'Whether to show the “Open in New Window” icon in the link header.' => 'Ob das Symbol „In neuem Fenster öffnen“ im Link-Header angezeigt wird.',
+  'Whether to show the “New Window” switch in the link header.' => 'Ob der Schalter „Neues Fenster“ im Link-Header angezeigt wird.',
   'Whether users can create multiple links in a single field, or just a single link.' => 'Ob Nutzer in mehrere Links in einem einzigen Feld erstellen können, oder nur einen Link.',
   'You must enable at least one link type.' => 'Sie müssen mindestens einen Link-Typ aktivieren.',
   'You should first migrate your fields over in an environment with `allowAdminChanges` set to `true`. Once migrated successfully, you can then migrate the content for those fields.' => 'Sie sollten zuerst Ihre Felder in einer Umgebung mit `allowAdminChanges` auf `true` migrieren. Sobald die Migration erfolgreich war, können Sie den Inhalt dieser Felder migrieren.',

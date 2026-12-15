@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The New Window control in the link header is now a labelled switch beside the link type, so you can see whether it’s on without hovering over it. ([#292](https://github.com/verbb/hyper/issues/292))
+
 ### Fixed
 
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.

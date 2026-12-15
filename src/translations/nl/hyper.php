@@ -86,7 +86,7 @@ return [
   'URL Suffix' => 'URL-achtervoegsel',
   'Value' => 'Waarde',
   'Whether the link should open in a new window.' => 'Of de link in een nieuw venster moet openen.',
-  'Whether to show the “Open in New Window” icon in the link header.' => 'Of het pictogram “Openen in nieuw venster” in de linkheader moet worden getoond.',
+  'Whether to show the “New Window” switch in the link header.' => 'Of de schakelaar “Nieuw venster” in de linkheader moet worden getoond.',
   'Whether users can create multiple links in a single field, or just a single link.' => 'Of gebruikers meerdere links in één veld kunnen maken, of slechts één link.',
   'You must enable at least one link type.' => 'U moet ten minste één linktype inschakelen.',
   'You should first migrate your fields over in an environment with `allowAdminChanges` set to `true`. Once migrated successfully, you can then migrate the content for those fields.' => 'U moet uw velden eerst migreren naar een omgeving waarin `allowAdminChanges` is ingesteld op `true`. Nadat de migratie succesvol is verlopen, kunt u de inhoud voor die velden migreren.',

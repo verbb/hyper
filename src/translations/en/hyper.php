@@ -119,7 +119,7 @@ return [
   'Value' => 'Value',
   'Variant' => 'Variant',
   'Whether the link should open in a new window.' => 'Whether the link should open in a new window.',
-  'Whether to show the “Open in New Window” icon in the link header.' => 'Whether to show the “Open in New Window” icon in the link header.',
+  'Whether to show the “New Window” switch in the link header.' => 'Whether to show the “New Window” switch in the link header.',
   'Whether to show the Site menu when selecting elements.' => 'Whether to show the Site menu when selecting elements.',
   'Whether users can create multiple links in a single field, or just a single link.' => 'Whether users can create multiple links in a single field, or just a single link.',
   'You must enable at least one link type.' => 'You must enable at least one link type.',

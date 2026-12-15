@@ -66,6 +66,25 @@
                     {% endif %}
                 </div>
 
+                {# Always render when field enables new window; hide when layout owns New Window.
+                   A labelled switch beside the type, so its state reads without hovering. #}
+                {% if settings.newWindow %}
+                    <button
+                        type="button"
+                        class="hyper-header-new-window{{ link.newWindow ? ' is-active' : '' }}"
+                        data-hyper-new-window-switch
+                        data-hyper-action="toggle-new-window"
+                        aria-pressed="{{ link.newWindow ? 'true' : 'false' }}"
+                        title="{{ 'New Window' | t('hyper') }}"
+                        aria-label="{{ 'New Window' | t('hyper') }}"
+                        {% if not showHeaderNewWindow %}hidden{% endif %}
+                        {% if settings.isStatic or isUnsupported %}disabled{% endif %}
+                    >
+                        <span class="hyper-header-new-window-switch" aria-hidden="true"></span>
+                        <span class="hyper-header-new-window-label">{{ 'New Window' | t('hyper') }}</span>
+                    </button>
+                {% endif %}
+
                 <div class="hyper-header-actions-tabs">
                     {% if showLayoutTabs %}
                         <div class="hyper-header-tabs" data-hyper-layout-tabs role="tablist">
@@ -111,23 +130,6 @@
                     {% endif %}
 
                     <div class="hyper-header-actions">
-                        {# Always render when field enables new window; hide when layout owns New Window. #}
-                        {% if settings.newWindow %}
-                            <button
-                                type="button"
-                                class="hyper-header-new-window{{ link.newWindow ? ' is-active' : '' }}"
-                                data-hyper-new-window-switch
-                                data-hyper-action="toggle-new-window"
-                                aria-pressed="{{ link.newWindow ? 'true' : 'false' }}"
-                                title="{{ 'New Window' | t('hyper') }}"
-                                aria-label="{{ 'New Window' | t('hyper') }}"
-                                {% if not showHeaderNewWindow %}hidden{% endif %}
-                                {% if settings.isStatic or isUnsupported %}disabled{% endif %}
-                            >
-                                <pk-icon class="hyper-menu-icon" icon="arrow-up-right-from-square"></pk-icon>
-                            </button>
-                        {% endif %}
-
                         {% if showSettingsMenu %}
                             <pk-dropdown-menu
                                 class="hyper-header-settings-menu"

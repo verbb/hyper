@@ -10,7 +10,7 @@ To create a field, open **Settings → Fields → New Field** and select **Hyper
 
 Use **Default Link Type** to choose the destination type selected when an editor adds a link. For a field mainly used for external resources, choose URL. Editors can switch to another enabled type when they need it.
 
-**Enable New Window in Header** lets editors choose whether a link opens in a new window. You can also add the **New Window** field to a link type’s layout to show that choice alongside its other fields. See [Link Type Settings](/reference/link-type-settings#native-layout-fields) for the relationship between the layout control and the header icon.
+**Enable New Window in Header** lets editors choose whether a link opens in a new window. You can also add the **New Window** field to a link type’s layout to show that choice alongside its other fields. See [Link Type Settings](/reference/link-type-settings#native-layout-fields) for the relationship between the layout control and the header switch.
 
 ### Multiple Links
 

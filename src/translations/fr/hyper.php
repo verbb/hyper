@@ -86,7 +86,7 @@ return [
   'URL Suffix' => 'Suffixe d’URL',
   'Value' => 'Valeur',
   'Whether the link should open in a new window.' => 'Si le lien doit s’ouvrir dans une nouvelle fenêtre.',
-  'Whether to show the “Open in New Window” icon in the link header.' => 'S’il faut afficher l’icône « Ouvrir dans une nouvelle fenêtre » dans l’en-tête du lien.',
+  'Whether to show the “New Window” switch in the link header.' => 'S’il faut afficher l’interrupteur « Nouvelle fenêtre » dans l’en-tête du lien.',
   'Whether users can create multiple links in a single field, or just a single link.' => 'Indique si les utilisateurs peuvent créer plusieurs liens dans un seul champ ou simplement un seul lien.',
   'You must enable at least one link type.' => 'Vous devez activer au moins un type de lien.',
   'You should first migrate your fields over in an environment with `allowAdminChanges` set to `true`. Once migrated successfully, you can then migrate the content for those fields.' => 'Vous devez d’abord migrer vos champs dans un environnement où `allowAdminChanges` est défini sur `true`. Une fois migrés avec succès, vous pourrez ensuite migrer le contenu de ces champs.',
