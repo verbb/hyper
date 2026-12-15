@@ -1,7 +1,18 @@
 {# Hyper removes `inert` only after attaching handlers; `aria-busy` remains until Craft init settles. #}
 <div class="h-add-container" data-hyper-add-link inert aria-busy="true"{% if addLinkHidden ?? false %} hidden{% endif %}>
     {% if settings.linkTypes|length > 1 %}
-        <div class="hc-add-link-type-group">
+        {# Split button, so the field's Default Link Type is one click away and the menu
+           holds the other types. #}
+        {% set defaultType = (settings.linkTypes|filter(type => type.handle == settings.defaultLinkType)|first) ?: settings.linkTypes|first %}
+        <pk-button-group class="hc-add-link-type-group">
+            <pk-button
+                class="h-add-link-btn"
+                variant="dashed"
+                data-hyper-add-type="{{ defaultType.handle }}"
+            >
+                <pk-icon slot="start" icon="plus"></pk-icon>
+                {{ 'Add {type}' | t('hyper', { type: defaultType.label }) }}
+            </pk-button>
             <pk-dropdown-menu
                 data-hyper-add-menu
                 placement="bottom-start"
@@ -9,15 +20,12 @@
             >
                 <pk-button
                     slot="trigger"
-                    class="h-add-link-btn"
                     variant="dashed"
-                    with-caret
+                    group-trigger
                     data-hyper-add-trigger
-                >
-                    <pk-icon slot="start" icon="plus"></pk-icon>
-                    {{ 'Add a link' | t('hyper') }}
-                </pk-button>
-                {% for linkType in settings.linkTypes %}
+                    aria-label="{{ 'Add a link' | t('hyper') }}"
+                ></pk-button>
+                {% for linkType in settings.linkTypes|filter(type => type.handle != defaultType.handle) %}
                     <pk-dropdown-item value="{{ linkType.handle }}" data-hyper-add-type="{{ linkType.handle }}">
                         {{ linkType.label }}
                     </pk-dropdown-item>
@@ -38,7 +46,7 @@
                     {{ 'Paste' | t('app') }}
                 </pk-dropdown-item>
             </pk-dropdown-menu>
-        </div>
+        </pk-button-group>
     {% else %}
         <button
             type="button"

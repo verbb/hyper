@@ -4,6 +4,7 @@
 
 ### Changed
 
+- When a Hyper field has several link types, its add button now adds the field’s **Default Link Type** in one click, such as **Add URL**, with the other types in the button’s menu.
 - The New Window control in the link header is now a labelled switch beside the link type, so you can see whether it’s on without hovering over it. ([#292](https://github.com/verbb/hyper/issues/292))
 
 ### Fixed

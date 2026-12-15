@@ -213,7 +213,7 @@ Links whose targets have been permanently deleted retain their stored data but d
 
 ### Field UI & the Empty State {#field-ui-amp-the-empty-state}
 
-The CP field no longer pre-renders a blank link for **single-link** fields. In v2 a single-link field always showed one editable link block, even before you'd entered anything. In v3 an empty field shows a clear **empty state** with an “Add link” action — you add the link explicitly, the same way multi-link fields already worked.
+The CP field no longer pre-renders a blank link for **single-link** fields. In v2 a single-link field always showed one editable link block, even before you'd entered anything. In v3 an empty field shows a clear **empty state** with an “Add link” action — you add the link explicitly, the same way multi-link fields already worked. The add button creates a link of the field’s **Default Link Type**, and its menu lists the other enabled types.
 
 The field value remains a `LinkCollection`. Its template reads now use the selected non-empty links consistently in both field modes; review the collection changes above.
 

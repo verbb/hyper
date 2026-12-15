@@ -2,6 +2,7 @@
 export const HYPER_PK_COMPONENTS = [
     'pk-alert',
     'pk-button',
+    'pk-button-group',
     'pk-copy-button',
     'pk-dialog',
     'pk-dropdown-menu',

@@ -762,7 +762,7 @@
 
 .h-add-container .hc-add-link-type-group {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
 }
 
 /* Server-rendered Matrix blocks can arrive before Hyper's asset bundle and listeners. */

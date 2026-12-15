@@ -5,6 +5,7 @@ import '@verbb/plugin-kit-web/plugin-kit.css';
 // Referencing the classes inside the called registrar keeps the decorator modules.
 import { PkAlert } from '@verbb/plugin-kit-web/components/alert/pk-alert.js';
 import { PkButton } from '@verbb/plugin-kit-web/components/button/pk-button.js';
+import { PkButtonGroup } from '@verbb/plugin-kit-web/components/button-group/pk-button-group.js';
 import { PkCopyButton } from '@verbb/plugin-kit-web/components/copy-button/pk-copy-button.js';
 import { PkDialog } from '@verbb/plugin-kit-web/components/dialog/pk-dialog.js';
 import { PkDropdownItem } from '@verbb/plugin-kit-web/components/dropdown-menu/pk-dropdown-item.js';
@@ -59,6 +60,7 @@ import { HYPER_PK_COMPONENTS } from './hyperPkComponents.js';
 const HYPER_PK_CTORS = [
     PkAlert,
     PkButton,
+    PkButtonGroup,
     PkCopyButton,
     PkDialog,
     PkDropdownItem,
