@@ -106,8 +106,9 @@ class Content extends Component
         return $db->transaction(function() use ($field, $transform, $options) {
             $adapter = new HyperFieldAdapter($field);
             $store = new ElementContentStore($options->db);
+            $syncRefs = [];
 
-            $result = $store->eachFieldValue($field, function(ContentRef $ref, ModifyOptions $modifyOptions, ModifyResult $result) use ($adapter, $transform, $field, $options) {
+            $result = $store->eachFieldValue($field, function(ContentRef $ref, ModifyOptions $modifyOptions, ModifyResult $result) use ($adapter, $transform, $field, $options, &$syncRefs) {
                 $decoded = $adapter->decode($ref->value, $ref);
                 $existingEncoded = $adapter->encode($decoded, $ref);
                 $newValue = $transform($decoded, $ref);
@@ -125,7 +126,13 @@ class Content extends Component
 
                 if (!$options->dryRun) {
                     $ref->value = $encoded;
-                    $result->recordModification($ref, $newValue);
+
+                    if ($options->recordModifications) {
+                        $result->recordModification($ref, $newValue);
+                    } elseif ($options->syncRelations && $newValue instanceof LinkCollection) {
+                        // Relation sync reads the owner from the database, so only the ref's identity is kept.
+                        $syncRefs[] = [$ref->rowId, $ref->elementId, $ref->siteId, $ref->layoutUid, $ref->jsonPath, $ref->hasDurableOwner];
+                    }
                 }
 
                 return true;
@@ -136,6 +143,12 @@ class Content extends Component
                     if ($modification['value'] instanceof LinkCollection) {
                         $this->_syncRelations($field, $modification['ref']);
                     }
+                }
+
+                foreach ($syncRefs as [$rowId, $elementId, $siteId, $layoutUid, $jsonPath, $hasDurableOwner]) {
+                    $value = null;
+                    $parentContent = [];
+                    $this->_syncRelations($field, new ContentRef($rowId, $elementId, $siteId, $layoutUid, $jsonPath, $value, $parentContent, $hasDurableOwner));
                 }
             }
 

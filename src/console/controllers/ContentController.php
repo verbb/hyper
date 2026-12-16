@@ -118,6 +118,7 @@ class ContentController extends Controller
             elementIds: $elementIds,
             contentContains: $this->contentContains,
             persistTransformedValues: true,
+            recordModifications: false,
         );
 
         $this->stdout(sprintf(

@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Fixed `hyper/content/modify` running out of memory when re-saving the values of a large field.
 - Fixed entries failing to save with a 403 error after adding a Neo block inside a link, and every autosave showing a server error when a link’s field layout includes a Neo field.
 - Fixed files uploaded into an Assets field inside a Content Block or Neo field in a link staying in the uploader’s temporary folder, with no URL, after the entry was saved.
 - Fixed conditional fields inside a Content Block in a link not showing or hiding until the entry was saved, and each change in the block logging a server error.

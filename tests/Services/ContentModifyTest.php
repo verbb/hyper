@@ -162,3 +162,29 @@ it('keeps content row site context through normalized callback mutations', funct
     }, new ModifyOptions(dryRun: true, elementIds: [$owner->id]));
     expect($found[$secondary->id] ?? null)->toBe($secondary->id);
 });
+
+it('rebuilds relations for modified values when modifications are not recorded', function() {
+    $field = HyperFixtureFactory::hyperField();
+    $section = HyperFixtureFactory::entrySection($field);
+    $target = HyperFixtureFactory::plainEntry($section, 'Target');
+    $owner = HyperFixtureFactory::entryWithLinks($section, [HyperFixtureFactory::entryLinkPayload($target, 'Before')]);
+    $other = HyperFixtureFactory::entryWithLinks($section, [HyperFixtureFactory::entryLinkPayload($target, 'Other')]);
+    Craft::$app->getDb()->createCommand()->delete('{{%hyper_links}}', ['fieldId' => $field->id])->execute();
+
+    $result = Hyper::$plugin->getContent()->modify($field, function(LinkCollection $collection, $ref) use ($owner) {
+        if ($ref->elementId !== $owner->id) {
+            return $collection;
+        }
+
+        $links = $collection->getLinks();
+        $links[0]->linkText = 'After';
+
+        return $collection->withLinks($links);
+    }, new ModifyOptions(elementIds: [$owner->id, $other->id], recordModifications: false));
+
+    expect($result->modified)->toBe(1);
+    expect($result->modifications)->toBe([]);
+
+    $owners = (new \craft\db\Query())->select('ownerId')->from('{{%hyper_links}}')->where(['fieldId' => $field->id])->column();
+    expect(array_map('intval', $owners))->toBe([$owner->id]);
+});
