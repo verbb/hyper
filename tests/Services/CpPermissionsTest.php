@@ -279,6 +279,47 @@ it('requires a valid owner context on every public input endpoint', function(str
         ->toThrow(ForbiddenHttpException::class, 'User is not authorized to edit this element.');
 })->with(['create-links', 'bulk-element-select', 'input-settings', 'input-settings-save', 'preview-embed', 'link-field-layout', 'create-matrix-entry', 'matrix-field-layout', 'content-block-field-layout']);
 
+it('requires site access only for localized owners, as Craft does', function() {
+    $f = $this->cpFixture;
+    $handle = F::handle('hyperPermissionOtherSite');
+    $user = new User(['username' => $handle, 'email' => $handle . '@example.test', 'pending' => false]);
+    expect(Craft::$app->elements->saveElement($user))->toBeTrue();
+    $this->cpFixture['users']['otherSiteOnly'] = $user;
+    $permissions = ['accessCp', 'editSite:' . $f['otherSite']->uid];
+    foreach (['viewEntries', 'viewPeerEntries', 'saveEntries', 'savePeerEntries'] as $permission) {
+        $permissions[] = $permission . ':' . $f['owner']->getSection()->uid;
+    }
+    Craft::$app->userPermissions->saveUserPermissions($user->id, $permissions);
+    $user = User::find()->id($user->id)->status(null)->one();
+    $address = new \craft\elements\Address(['primaryOwnerId' => $user->id, 'ownerId' => $user->id, 'countryCode' => 'US', 'title' => 'Home']);
+    expect(Craft::$app->elements->saveElement($address))->toBeTrue();
+    $profileLink = $f['field']->normalizeValue([['handle' => 'url', 'linkValue' => 'https://example.test/profile']], $user)->getLinks()[0];
+    $entryLink = $f['field']->normalizeValue([['handle' => 'url', 'linkValue' => 'https://example.test/entry']], $f['owner'])->getLinks()[0];
+    // Users, their addresses and links nested in their fields are rendered for the primary site.
+    expect($user->siteId)->toBe($f['site']->id)->and($address->siteId)->toBe($f['site']->id);
+    $run = function(string $action, ?\craft\base\ElementInterface $owner) use ($f, $user) {
+        $body = [
+            'fieldId' => $f['field']->id, 'siteId' => $f['site']->id,
+            'elementId' => $owner instanceof \verbb\hyper\base\LinkInterface ? null : $owner?->id,
+            'inputContext' => CpActionRequest::asUser($user, fn() => CpInputContext::create($f['field'], $owner)),
+            'handle' => 'url', 'mode' => 'values', 'values' => ['https://example.test/allowed'],
+        ];
+        return CpActionRequest::run($action, $user, $body);
+    };
+
+    foreach ([$user, $address, $profileLink] as $owner) {
+        $response = $run('create-links', $owner);
+        expect($response->statusCode)->toBe(200)->and($response->data['blocks'])->toHaveCount(1);
+        expect($run('input-settings-save', $owner)->statusCode)->toBe(200);
+    }
+
+    // Localized owners, including the entry behind a nested link, still need the site, and the owner check stays.
+    foreach ([$f['owner'], $entryLink] as $owner) {
+        expect(fn() => $run('create-links', $owner))->toThrow(ForbiddenHttpException::class, 'User is not authorized to edit this site.');
+    }
+    expect(fn() => $run('create-links', $f['users']['otherEditor']))->toThrow(ForbiddenHttpException::class, 'User is not authorized to edit this element.');
+});
+
 it('rejects inaccessible main and custom-field selections while rendering permitted clipboard content', function() {
     $f = $this->cpFixture;
     $related = F::entriesField();

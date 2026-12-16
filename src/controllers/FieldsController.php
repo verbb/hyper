@@ -615,9 +615,11 @@ class FieldsController extends Controller
         $token = (string)$this->request->getParam('inputContext', '');
         $site = Craft::$app->getSites()->getSiteById($siteId);
 
-        if (!$user || !$site || (!$user->admin && Craft::$app->getIsMultiSite() && !$user->can("editSite:$site->uid"))) {
+        if (!$user || !$site) {
             throw new ForbiddenHttpException('User is not authorized to edit this site.');
         }
+
+        $context = [];
 
         if (!$user->admin || $token !== '') {
             $context = CpInputContext::validate($token, $fieldId, $siteId, $elementId);
@@ -625,11 +627,20 @@ class FieldsController extends Controller
             $elementId = $context['ownerId'];
         }
 
+        $element = $elementId ? Craft::$app->getElements()->getElementById($elementId, null, $siteId) : null;
+
+        // Like Craft, only require site access for localized owners. Users and addresses always render
+        // for the primary site, which editors limited to other sites can't edit. Inputs without a saved
+        // owner use the type signed for them, and contexts signed before that keep the check.
+        $localized = $element ? $element::isLocalized() : ($context['ownerLocalized'] ?? true);
+
+        if (!$user->admin && Craft::$app->getIsMultiSite() && $localized && !$user->can("editSite:$site->uid")) {
+            throw new ForbiddenHttpException('User is not authorized to edit this site.');
+        }
+
         if (!$elementId) {
             return null;
         }
-
-        $element = Craft::$app->getElements()->getElementById($elementId, null, $siteId);
 
         if (!$element || !Craft::$app->getElements()->canSave($element)) {
             throw new ForbiddenHttpException('User is not authorized to edit this element.');

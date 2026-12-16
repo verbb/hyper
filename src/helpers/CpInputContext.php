@@ -2,6 +2,7 @@
 namespace verbb\hyper\helpers;
 
 use verbb\hyper\base\ElementLink;
+use verbb\hyper\base\Link;
 use verbb\hyper\base\LinkInterface;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\models\LinkCollectionInterface;
@@ -82,6 +83,14 @@ class CpInputContext
             return null;
         }
 
+        // A link isn't an owner in its own right, so a nested input takes its site rules from the
+        // nearest real owner. Craft only checks site access for localized element types.
+        $siteOwner = $owner;
+
+        while ($siteOwner instanceof Link) {
+            $siteOwner = $siteOwner->getOwner();
+        }
+
         // Unsaved/nested inputs need proof that this field was rendered in an authorized
         // editor. A caller cannot obtain that proof by omitting or swapping an owner ID.
         return Craft::$app->getSecurity()->hashData(Json::encode([
@@ -89,6 +98,7 @@ class CpInputContext
             'fieldId' => (int)$field->id,
             'siteId' => (int)($owner?->siteId ?? Craft::$app->getSites()->getCurrentSite()->id),
             'ownerId' => $owner instanceof LinkInterface ? null : $owner?->id,
+            'ownerLocalized' => !$siteOwner || $siteOwner::isLocalized(),
             'expires' => time() + 86400,
         ]));
     }
