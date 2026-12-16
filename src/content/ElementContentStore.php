@@ -10,8 +10,7 @@ use verbb\hyper\fields\HyperField;
 use Craft;
 use craft\base\FieldInterface;
 use craft\db\Query;
-use craft\elements\Entry;
-use craft\fields\Matrix;
+use craft\db\Table;
 use craft\helpers\Db;
 use craft\helpers\Json;
 
@@ -455,33 +454,46 @@ class ElementContentStore
             return $options;
         }
 
-        $expanded = $options->elementIds;
-        $finder = new NestedFieldPlacementFinder($this);
+        // Matrix entries, Neo blocks and Content Blocks record their owner in Craft's `elements_owners`
+        // table on every site. Follow it level by level, so rows nested in other rows and rows that
+        // only exist on another site are included, until a level adds nothing new. Drafts, revisions
+        // and trashed rows stay out, as the previous Matrix-only expansion left them out.
+        $expanded = array_fill_keys(array_map('intval', $options->elementIds), true);
+        $ownerIds = array_keys($expanded);
+        $added = false;
 
-        foreach ($finder->findPlacements($field) as $placement) {
-            if (!$placement->hostField instanceof Matrix) {
-                continue;
-            }
+        while ($ownerIds) {
+            $nestedIds = (new Query())
+                ->select(['owners.elementId'])
+                ->distinct()
+                ->from(['owners' => Table::ELEMENTS_OWNERS])
+                ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[owners.elementId]]')
+                ->where([
+                    'owners.ownerId' => $ownerIds,
+                    'elements.draftId' => null,
+                    'elements.revisionId' => null,
+                    'elements.dateDeleted' => null,
+                ])
+                ->column($this->_db);
+            $ownerIds = [];
 
-            $blockIds = Entry::find()
-                ->ownerId($options->elementIds)
-                ->fieldId($placement->hostField->id)
-                ->status(null)
-                ->ids();
+            foreach ($nestedIds as $nestedId) {
+                $nestedId = (int)$nestedId;
 
-            if ($blockIds) {
-                $expanded = [...$expanded, ...$blockIds];
+                if (!isset($expanded[$nestedId])) {
+                    $expanded[$nestedId] = true;
+                    $ownerIds[] = $nestedId;
+                    $added = true;
+                }
             }
         }
 
-        $expanded = array_values(array_unique(array_map('intval', $expanded)));
-
-        if ($expanded === $options->elementIds) {
+        if (!$added) {
             return $options;
         }
 
         $expandedOptions = clone $options;
-        $expandedOptions->elementIds = $expanded;
+        $expandedOptions->elementIds = array_keys($expanded);
 
         return $expandedOptions;
     }
