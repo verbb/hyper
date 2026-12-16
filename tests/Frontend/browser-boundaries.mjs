@@ -434,3 +434,4 @@ await import("./conditional-layout.mjs");
 await import('./serialize-empty-values.mjs');
 
 await import('./neo-input.mjs');
+await import('./content-block-editor.mjs');

@@ -12,7 +12,9 @@ use verbb\hyper\links\MissingLink;
 use Craft;
 use craft\base\Element;
 use craft\base\ElementInterface;
+use craft\elements\ContentBlock as ContentBlockElement;
 use craft\elements\Entry;
+use craft\fields\ContentBlock;
 use craft\helpers\ElementHelper;
 use craft\helpers\Json;
 use craft\helpers\StringHelper;
@@ -118,45 +120,55 @@ class FieldsController extends Controller
     public function actionMatrixFieldLayout(): Response
     {
         [$entry] = $this->_matrixEntryFromRequest();
-        $view = $this->getView();
-        $namespace = $this->request->getRequiredBodyParam('namespace');
-        $form = $entry->getFieldLayout()->createForm($entry, false, [
-            'namespace' => $namespace,
-            'registerDeltas' => false,
-            'visibleElements' => $this->request->getBodyParam('visibleLayoutElements', []),
-            'staticElements' => $this->request->getBodyParam('staticLayoutElements', []),
-        ]);
-        $missingElements = [];
 
-        foreach ($form->tabs as $tab) {
-            if (!$tab->getUid()) {
-                continue;
-            }
+        return $this->_fieldLayoutResponse($entry);
+    }
 
-            $elements = [];
+    public function actionContentBlockFieldLayout(): Response
+    {
+        $this->requireCpRequest();
+        $this->requirePostRequest();
 
-            foreach ($tab->elements as [$layoutElement, $conditional, $html, $static]) {
-                if ($conditional) {
-                    $elements[] = ['uid' => $layoutElement->uid, 'html' => $html, 'static' => $static];
+        $hyperFieldId = (int)$this->request->getRequiredBodyParam('hyperFieldId');
+        $this->_requireOwnerElementAccess($hyperFieldId);
+
+        // Content Blocks inside a link aren't saved as elements, so Craft's own refresh
+        // (`elements/update-field-layout`) has no block to load. Rebuild it from the posted values.
+        $fieldId = (int)$this->request->getRequiredBodyParam('fieldId');
+        $hyperField = Craft::$app->getFields()->getFieldById($hyperFieldId);
+        $field = null;
+
+        if ($hyperField instanceof HyperField) {
+            foreach ($hyperField->getLinkTypes() as $linkType) {
+                // Include disabled types, whose saved links still render their Content Block fields.
+                $layoutField = $linkType instanceof MissingLink ? null : $linkType->getFieldLayout()?->getFieldById($fieldId);
+
+                if ($layoutField instanceof ContentBlock) {
+                    $field = $layoutField;
+
+                    break;
                 }
             }
-
-            $missingElements[] = ['uid' => $tab->getUid(), 'id' => $tab->getId(), 'elements' => $elements];
         }
 
-        $tabs = $form->getTabMenu();
-        $tabHtml = count($tabs) > 1 ? $view->namespaceInputs(fn() => $view->renderTemplate('_includes/tabs.twig', [
-            'tabs' => $tabs,
-            'selectedTab' => $this->request->getBodyParam('selectedTab'),
-        ]), $namespace) : null;
+        if (!$field) {
+            throw new ForbiddenHttpException('Content Block field is not part of this Hyper input.');
+        }
 
-        return $this->asJson([
-            'tabs' => $tabHtml,
-            'missingElements' => $missingElements,
-            'headHtml' => $view->getHeadHtml(),
-            'bodyHtml' => $view->getBodyHtml(),
-            'uiLabel' => $entry->getUiLabel(),
+        $block = new ContentBlockElement([
+            'fieldId' => $field->id,
+            'siteId' => (int)$this->request->getRequiredBodyParam('siteId'),
         ]);
+
+        $blockData = $this->request->getBodyParam('blockData');
+
+        if (is_array($blockData) && is_array($blockData['fields'] ?? null)) {
+            $handles = array_map(static fn($customField) => $customField->handle, $block->getFieldLayout()->getCustomFields());
+            $block->setFieldValues(array_intersect_key($blockData['fields'], array_flip($handles)));
+            CpInputContext::assertVisibleSelections($block);
+        }
+
+        return $this->_fieldLayoutResponse($block);
     }
 
     public function actionCreateLinks(): Response
@@ -397,7 +409,11 @@ class FieldsController extends Controller
         return $this->asJson([
             'tabs' => $tabs,
             'headHtml' => $this->getView()->getHeadHtml(),
-            'bodyHtml' => str_replace('new Craft.MatrixInput(', 'new Craft.Hyper.MatrixInput(', $this->getView()->getBodyHtml()),
+            'bodyHtml' => str_replace(
+                ['new Craft.MatrixInput(', 'Neo.createInput(', 'new Craft.ContentBlockEditor('],
+                ['new Craft.Hyper.MatrixInput(', 'Craft.Hyper.NeoInput(', 'new Craft.Hyper.ContentBlockEditor('],
+                $this->getView()->getBodyHtml(),
+            ),
         ]);
     }
 
@@ -527,6 +543,50 @@ class FieldsController extends Controller
         }
 
         return [$entry, $field];
+    }
+
+    /** Render the conditional layout elements of a nested element that only exists in a link's JSON. */
+    private function _fieldLayoutResponse(ElementInterface $element): Response
+    {
+        $view = $this->getView();
+        $namespace = $this->request->getRequiredBodyParam('namespace');
+        $form = $element->getFieldLayout()->createForm($element, false, [
+            'namespace' => $namespace,
+            'registerDeltas' => false,
+            'visibleElements' => $this->request->getBodyParam('visibleLayoutElements', []),
+            'staticElements' => $this->request->getBodyParam('staticLayoutElements', []),
+        ]);
+        $missingElements = [];
+
+        foreach ($form->tabs as $tab) {
+            if (!$tab->getUid()) {
+                continue;
+            }
+
+            $elements = [];
+
+            foreach ($tab->elements as [$layoutElement, $conditional, $html, $static]) {
+                if ($conditional) {
+                    $elements[] = ['uid' => $layoutElement->uid, 'html' => $html, 'static' => $static];
+                }
+            }
+
+            $missingElements[] = ['uid' => $tab->getUid(), 'id' => $tab->getId(), 'elements' => $elements];
+        }
+
+        $tabs = $form->getTabMenu();
+        $tabHtml = count($tabs) > 1 ? $view->namespaceInputs(fn() => $view->renderTemplate('_includes/tabs.twig', [
+            'tabs' => $tabs,
+            'selectedTab' => $this->request->getBodyParam('selectedTab'),
+        ]), $namespace) : null;
+
+        return $this->asJson([
+            'tabs' => $tabHtml,
+            'missingElements' => $missingElements,
+            'headHtml' => $view->getHeadHtml(),
+            'bodyHtml' => $view->getBodyHtml(),
+            'uiLabel' => $element->getUiLabel(),
+        ]);
     }
 
     private function _requireOwnerElementAccess(?int $contextFieldId = null): void

@@ -277,7 +277,7 @@ it('requires a valid owner context on every public input endpoint', function(str
     $body = signedCpBody($f, 'noOwner') + ['hyperFieldId' => $f['field']->id];
     expect(fn() => CpActionRequest::run($action, $f['users']['noOwner'], $body))
         ->toThrow(ForbiddenHttpException::class, 'User is not authorized to edit this element.');
-})->with(['create-links', 'bulk-element-select', 'input-settings', 'input-settings-save', 'preview-embed', 'link-field-layout', 'create-matrix-entry', 'matrix-field-layout']);
+})->with(['create-links', 'bulk-element-select', 'input-settings', 'input-settings-save', 'preview-embed', 'link-field-layout', 'create-matrix-entry', 'matrix-field-layout', 'content-block-field-layout']);
 
 it('rejects inaccessible main and custom-field selections while rendering permitted clipboard content', function() {
     $f = $this->cpFixture;

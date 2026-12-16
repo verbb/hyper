@@ -1828,6 +1828,8 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         // Matrix and Neo inputs inside a link keep their rows in its JSON, not as elements.
         $payload = str_replace('new Craft.MatrixInput(', 'new Craft.Hyper.MatrixInput(', $payload);
         $payload = str_replace('Neo.createInput(', 'Craft.Hyper.NeoInput(', $payload);
+        // Content Blocks inside a link aren't saved, so Craft's editor can't refresh their conditional fields.
+        $payload = str_replace('new Craft.ContentBlockEditor(', 'new Craft.Hyper.ContentBlockEditor(', $payload);
 
         return $payload;
     }

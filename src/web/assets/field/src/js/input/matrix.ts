@@ -1,9 +1,9 @@
 import { renumberEditableTableRows } from './editableTables';
 import { syncAllHyperInputStores } from './registry';
 
-export const matrixEntryData = (container: HTMLElement): unknown => {
+// Content Block editors pass their base input name, which isn't on their container.
+export const matrixEntryData = (container: HTMLElement, name = $(container).data('base-input-name') as string): unknown => {
     syncAllHyperInputStores();
-    const name = $(container).data('base-input-name') as string;
     const postData = Garnish.getPostData(container);
     const owner = container.closest('[data-hyper-input]');
     for (const input of container.querySelectorAll<HTMLElement>('[name]')) {

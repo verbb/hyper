@@ -60,6 +60,7 @@ interface CraftHyperNamespace {
     Embed?: new (...args: unknown[]) => unknown;
     MatrixInput?: (...args: unknown[]) => unknown;
     NeoInput?: (settings?: Record<string, unknown>) => unknown;
+    ContentBlockEditor?: (...args: unknown[]) => unknown;
 }
 
 interface CraftGlobal {

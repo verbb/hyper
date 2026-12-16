@@ -1,4 +1,5 @@
 import { registerHostSerialization } from './input/hostSerialization';
+import { createContentBlockEditor } from './input/contentBlock';
 import { mountEmbed } from './input/embed';
 import { createMatrixInput } from './input/matrix';
 import { createNeoInput } from './input/neo';
@@ -63,6 +64,7 @@ export function registerHyperGlobals(): void {
 
     Craft.Hyper.MatrixInput = createMatrixInput;
     Craft.Hyper.NeoInput = createNeoInput;
+    Craft.Hyper.ContentBlockEditor = createContentBlockEditor;
 
     Craft.Hyper.Embed = Garnish.Base.extend({
         init(fieldId: string) {
