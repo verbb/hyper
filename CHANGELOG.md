@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Fixed files uploaded into an Assets field inside a Content Block or Neo field in a link staying in the uploader’s temporary folder, with no URL, after the entry was saved.
 - Fixed `hyper/migrate/entrify-categories` converting links to categories in groups that hadn’t been entrified, which left those links empty.
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.
 - Fixed migrating a Craft Link field with both SMS and URL turned on giving every SMS and URL link the same link type. Links already migrated keep the link type they were given.
