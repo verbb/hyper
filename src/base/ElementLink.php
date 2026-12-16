@@ -234,6 +234,31 @@ abstract class ElementLink extends Link implements ElementLinkInterface
         return $condition ? $condition->getConfig() : null;
     }
 
+    /**
+     * Returns the element that dynamic selectable condition rules such as `{{ authorId }}` are
+     * rendered against, like the reference element Craft's relation fields pass to their modal.
+     */
+    public function getSelectionReferenceElement(): ?ElementInterface
+    {
+        $owner = $this->getOwner();
+
+        // Nested links are transient, so Craft's element index can't load them by ID.
+        while ($owner instanceof Link) {
+            $owner = $owner->getOwner();
+        }
+
+        return $owner;
+    }
+
+    /**
+     * Returns the site the element modal opens on. Without it Craft falls back to the CP page's
+     * site, which differs from the owner's site in a slideout switched to another site.
+     */
+    public function getSelectionSiteId(): int
+    {
+        return $this->ownerSiteId ?? $this->getOwner()?->siteId ?? Craft::$app->getSites()->getCurrentSite()->id;
+    }
+
     public function getInputHtmlVariables(LinkField $layoutField, HyperField $field): array
     {
         $variables = parent::getInputHtmlVariables($layoutField, $field);
@@ -307,7 +332,9 @@ abstract class ElementLink extends Link implements ElementLinkInterface
 
     public function getInputCriteria(): array
     {
-        $criteria = ['status' => null];
+        // Craft's element index uses this site when the modal has no site menu, and
+        // `modalSettings.defaultSiteId` when it does, like Craft's relation fields.
+        $criteria = ['status' => null, 'siteId' => $this->getSelectionSiteId()];
 
         if (!$this->allowElementsWithoutUri && static::supportsUriSelectorCriteria()) {
             $criteria['uri'] = ':notempty:';

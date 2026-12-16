@@ -15,6 +15,10 @@
     selectionLabel: link.selectionLabel,
     criteria: link.getInputCriteria(),
     condition: link.getSelectionCondition(),
+    referenceElement: link.getSelectionReferenceElement(),
+    modalSettings: {
+        defaultSiteId: link.getSelectionSiteId(),
+    },
 }) }}
 
 {{ forms.hidden({

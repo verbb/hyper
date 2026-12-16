@@ -1306,13 +1306,17 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         return $blocks;
     }
 
-    public function getBulkElementSelectHtml(string $handle, ?int $limit = null): string
+    public function getBulkElementSelectHtml(string $handle, ?int $limit = null, ?ElementInterface $element = null): string
     {
         $linkType = $this->getLinkTypeByHandle($handle);
 
         if (!($linkType instanceof ElementLink) || !$linkType->enabled || !$linkType::supportsBulkCreation()) {
             return '';
         }
+
+        // The picker needs the owner context without changing the field's shared link type.
+        $linkType = clone $linkType;
+        $linkType->setOwner($element);
 
         return Cp::elementSelectHtml([
             // Unique id so re-opening / switching types never collides with a prior mount.
@@ -1326,6 +1330,10 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             'selectionLabel' => $linkType->selectionLabel ?: $linkType::defaultSelectionLabel(),
             'criteria' => $linkType->getInputCriteria(),
             'condition' => $linkType->getSelectionCondition(),
+            'referenceElement' => $linkType->getSelectionReferenceElement(),
+            'modalSettings' => [
+                'defaultSiteId' => $linkType->getSelectionSiteId(),
+            ],
         ]);
     }
 

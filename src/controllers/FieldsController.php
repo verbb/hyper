@@ -177,7 +177,7 @@ class FieldsController extends Controller
         $this->requirePostRequest();
         $this->requireAcceptsJson();
 
-        $this->_requireOwnerElementAccess();
+        $owner = $this->_requireOwnerElementAccess();
 
         $fieldId = $this->request->getRequiredBodyParam('fieldId');
         $handle = (string)$this->request->getRequiredBodyParam('handle');
@@ -241,7 +241,8 @@ class FieldsController extends Controller
         }
 
         $view = $this->getView();
-        $blocks = $field->getHydratedLinkBlocks($handle, $seeds, null, $requireBulkSupport);
+        // Pickers in the new blocks need the owner for dynamic selectable conditions.
+        $blocks = $field->getHydratedLinkBlocks($handle, $seeds, $owner, $requireBulkSupport);
 
         return $this->asJson([
             'blocks' => $blocks,
@@ -255,7 +256,7 @@ class FieldsController extends Controller
         $this->requireCpRequest();
         $this->requireAcceptsJson();
 
-        $this->_requireOwnerElementAccess();
+        $owner = $this->_requireOwnerElementAccess();
 
         $fieldId = $this->request->getRequiredParam('fieldId');
         $handle = (string)$this->request->getRequiredParam('handle');
@@ -275,7 +276,7 @@ class FieldsController extends Controller
         }
 
         $view = $this->getView();
-        $html = $field->getBulkElementSelectHtml($handle, $limit);
+        $html = $field->getBulkElementSelectHtml($handle, $limit, $owner);
 
         return $this->asJson([
             'html' => $html,
@@ -589,7 +590,10 @@ class FieldsController extends Controller
         ]);
     }
 
-    private function _requireOwnerElementAccess(?int $contextFieldId = null): void
+    /**
+     * Checks the editor can edit the owner in the request's input context, and returns that owner.
+     */
+    private function _requireOwnerElementAccess(?int $contextFieldId = null): ?ElementInterface
     {
         // Craft prefers query parameters, while POST actions consume body parameters.
         // Never authorize one context and then hydrate content using a different one.
@@ -622,7 +626,7 @@ class FieldsController extends Controller
         }
 
         if (!$elementId) {
-            return;
+            return null;
         }
 
         $element = Craft::$app->getElements()->getElementById($elementId, null, $siteId);
@@ -630,5 +634,7 @@ class FieldsController extends Controller
         if (!$element || !Craft::$app->getElements()->canSave($element)) {
             throw new ForbiddenHttpException('User is not authorized to edit this element.');
         }
+
+        return $element;
     }
 }
