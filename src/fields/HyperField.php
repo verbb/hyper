@@ -1244,7 +1244,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         $newWindowInLayout = (bool)($prototype->getFieldLayout()?->isFieldIncluded('newWindow'));
         $showHeaderNewWindow = $this->newWindow && !$newWindowInLayout;
 
-        $blocks = [];
+        $links = [];
 
         foreach ($seeds as $seed) {
             if (!is_array($seed)) {
@@ -1271,6 +1271,15 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             // belong to the owner, including when hydrating a pasted block.
             $link->siteId = $ownerSiteId;
             $link->ownerSiteId = $ownerSiteId;
+            $links[] = $link;
+        }
+
+        // Load every selected destination together for the view checks and chips below.
+        Hyper::$plugin->getLinkRelations()->primeLinkTargets($links);
+
+        $blocks = [];
+
+        foreach ($links as $link) {
             CpInputContext::assertVisibleSelections($link);
 
             $view->startJsBuffer();
@@ -1751,6 +1760,10 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         $view->setIsDeltaRegistrationActive(false);
 
         $ownerSiteId = $element?->siteId ?? Craft::$app->getSites()->getCurrentSite()->id;
+
+        // Control panel requests don't prime links, so load the destinations every
+        // element link input shows together rather than one query per link.
+        Hyper::$plugin->getLinkRelations()->primeLinkTargets($links->getLinks());
 
         // For each Link element, render the fields and convert to an array
         foreach ($links->getLinks() as $key => $link) {

@@ -360,7 +360,8 @@ class MultisiteLinks extends Component
 
     /**
      * Points each element link at its translation on the target site, when one is enabled there. Destinations
-     * are looked up together for each link type, so a long list doesn't cost a query per link for each other site.
+     * are looked up together for each link type that uses Hyper's own query, so a long list doesn't cost a query per
+     * link for each other site.
      */
     private function _localizeElementLinkPayloads(array $links, array $payloads, int $targetSiteId): array
     {
@@ -379,7 +380,8 @@ class MultisiteLinks extends Component
                 continue;
             }
 
-            $groupKey = get_class($link) . ':' . $link->handle;
+            // A type with its own query conditions may read them from the link, so it's looked up alone.
+            $groupKey = $link::usesHyperElementQuery() ? get_class($link) . ':' . $link->handle : 'link:' . $key;
             $groups[$groupKey]['link'] ??= $link;
             $groups[$groupKey]['keys'][$key] = $referenceId;
         }
@@ -399,8 +401,8 @@ class MultisiteLinks extends Component
     }
 
     /**
-     * Batched form of resolveElement() for localization, keyed by reference ID. Each link type's own query
-     * conditions apply once to the whole batch.
+     * Batched form of resolveElement() for localization, keyed by reference ID. The link's query conditions
+     * apply once to the whole batch, so every link in it must share them.
      */
     private function _resolveLocalizedElements(ElementLink $link, array $referenceIds, int $targetSiteId): array
     {

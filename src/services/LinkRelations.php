@@ -34,6 +34,7 @@ class LinkRelations extends Component
     public bool $enableRequestPriming = true;
 
     private array $_hydratedElements = [];
+    private array $_linkTargetKeys = [];
     private array $_pendingOwners = [];
     private array $_linkedElementWith = [];
     private bool $_priming = false;
@@ -360,6 +361,7 @@ class LinkRelations extends Component
         $this->_primedOwners = [];
         $this->_priming = false;
         $this->_hydratedElements = [];
+        $this->_linkTargetKeys = [];
         $this->_linkedElementWith = [];
         $this->_usersWithGroups = null;
     }
@@ -472,7 +474,9 @@ class LinkRelations extends Component
                         // was asked for. Links read the cache by the site their row names, so file each
                         // element under the requested site.
                         $cacheSiteId = $siteId !== '' ? (int)$siteId : $element->siteId;
-                        $this->_hydratedElements[$this->_elementCacheKey($element->id, $cacheSiteId)] = $element;
+                        $cacheKey = $this->_elementCacheKey($element->id, $cacheSiteId);
+                        $this->_hydratedElements[$cacheKey] = $element;
+                        unset($this->_linkTargetKeys[$cacheKey]);
                     }
                 } finally {
                     $this->_loadingTargets = $loadingTargets;
@@ -481,13 +485,71 @@ class LinkRelations extends Component
         }
     }
 
-    public function getPrimedElement(int $targetId, ?int $targetSiteId): ?ElementInterface
+    /**
+     * Load the destinations of links that no owner query primed, such as those rendered by the
+     * field input or Bulk Add, in one query per element type and site. Loading them together
+     * also lets Craft batch what it reads from each one, such as entry authors for chips.
+     */
+    public function primeLinkTargets(array $links): void
+    {
+        $relationRows = [];
+
+        foreach ($links as $link) {
+            // The batch skips modifyElementQuery(), so a type with its own query conditions keeps its own lookup.
+            if (!$link instanceof ElementLink || !$link::usesHyperElementQuery()) {
+                continue;
+            }
+
+            $linkValue = $link->linkValue;
+            $targetId = (int)(is_array($linkValue) ? ($linkValue[0] ?? 0) : $linkValue);
+
+            if (!$targetId) {
+                continue;
+            }
+
+            // The same site ElementLink::getElement() looks the destination up on.
+            $targetSiteId = (int)($link->linkSiteId ?? $link->ownerSiteId ?? Craft::$app->getSites()->getCurrentSite()->id);
+
+            if (isset($this->_hydratedElements[$this->_elementCacheKey($targetId, $targetSiteId)])) {
+                continue;
+            }
+
+            $relationRows[$this->_elementCacheKey($targetId, $targetSiteId)] = [
+                'targetId' => $targetId,
+                'targetSiteId' => $targetSiteId,
+                'targetType' => $link::elementType(),
+            ];
+        }
+
+        if ($relationRows) {
+            $this->primeElementsForRelationRows(array_values($relationRows));
+
+            // Remember which copies were loaded for links rather than owners, so a link type with its own
+            // query conditions doesn't read them in place of its own lookup.
+            foreach (array_keys($relationRows) as $cacheKey) {
+                if (isset($this->_hydratedElements[$cacheKey])) {
+                    $this->_linkTargetKeys[$cacheKey] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * @param bool $ownersOnly Leave out copies loaded by primeLinkTargets(), which skips link types' own query conditions.
+     */
+    public function getPrimedElement(int $targetId, ?int $targetSiteId, bool $ownersOnly = false): ?ElementInterface
     {
         if ($targetSiteId === null) {
             return null;
         }
 
-        return $this->_hydratedElements[$this->_elementCacheKey($targetId, $targetSiteId)] ?? null;
+        $cacheKey = $this->_elementCacheKey($targetId, $targetSiteId);
+
+        if ($ownersOnly && isset($this->_linkTargetKeys[$cacheKey])) {
+            return null;
+        }
+
+        return $this->_hydratedElements[$cacheKey] ?? null;
     }
 
     /**
@@ -529,6 +591,7 @@ class LinkRelations extends Component
         $this->_pendingOwners += $this->_primedOwners;
         $this->_primedOwners = [];
         $this->_hydratedElements = [];
+        $this->_linkTargetKeys = [];
     }
 
     public function getRelatedElementsQuery(array $params = []): ?ElementQueryInterface

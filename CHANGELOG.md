@@ -20,6 +20,7 @@
 - Fixed Category and User link pickers offering categories and users the editor can’t view, which then couldn’t be saved. Editors without the “View users” permission now only see themselves in User link pickers.
 - Fixed paste, **Bulk Add** and other link actions failing in Hyper fields on users and addresses for editors who can’t edit the primary site.
 - Fixed element links in a shared Hyper field, such as one set to **Not translatable**, keeping the original site’s destination on the entry’s other sites when the entry was created in a single save, such as from PHP, an import or a GraphQL mutation, until the field was next edited.
+- Fixed the element edit page and **Bulk Add** looking up each element link’s destination separately, which slowed down Hyper fields with many element links.
 - Fixed saving entries with many element links slowing down on multisite installs, as each link was looked up separately for every other site.
 - Fixed links to expired, pending or site-disabled entries looking up their destination again on every read on the front end, even with eager loading.
 - Fixed GraphQL queries for User links running a query for each linked user when the schema doesn’t grant access to every user group.

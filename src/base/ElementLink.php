@@ -66,6 +66,30 @@ abstract class ElementLink extends Link implements ElementLinkInterface
         ]);
     }
 
+    /**
+     * Whether this link type finds its destination with Hyper's own query and status rules, which don't
+     * depend on the link. A custom type that overrides modifyElementQuery() or normalizeElementStatus() can
+     * read its own values or allow statuses Hyper's check rejects, so each of its links keeps its own lookup.
+     *
+     * @internal
+     */
+    public static function usesHyperElementQuery(): bool
+    {
+        if (!isset(self::$_hyperElementQueries[static::class])) {
+            self::$_hyperElementQueries[static::class] = true;
+
+            foreach (['modifyElementQuery', 'normalizeElementStatus'] as $method) {
+                $declaringClass = (new ReflectionMethod(static::class, $method))->getDeclaringClass()->getName();
+
+                if (!in_array($declaringClass, [self::class, EntryLink::class], true)) {
+                    self::$_hyperElementQueries[static::class] = false;
+                }
+            }
+        }
+
+        return self::$_hyperElementQueries[static::class];
+    }
+
 
     // Abstract Methods
     // =========================================================================
@@ -433,7 +457,7 @@ abstract class ElementLink extends Link implements ElementLinkInterface
             // being previewed passes Craft's status filter whatever its status, so it keeps the full lookup.
             if (
                 $status === Element::STATUS_ENABLED
-                && $this->_usesHyperElementQuery()
+                && static::usesHyperElementQuery()
                 && !$elements->getPlaceholderElement($targetId, (int)$element->siteId)
             ) {
                 $this->_unresolvedKey = $unresolvedKey;
@@ -616,28 +640,6 @@ abstract class ElementLink extends Link implements ElementLinkInterface
     // Private Methods
     // =========================================================================
 
-    /**
-     * Whether this link type finds its destination with Hyper's own query and status rules. A custom
-     * type can change them, such as to allow disabled entries in modifyElementQuery(), and find a
-     * destination the status check rejects, so it keeps the full lookup.
-     */
-    private function _usesHyperElementQuery(): bool
-    {
-        if (!isset(self::$_hyperElementQueries[static::class])) {
-            self::$_hyperElementQueries[static::class] = true;
-
-            foreach (['modifyElementQuery', 'normalizeElementStatus'] as $method) {
-                $declaringClass = (new ReflectionMethod($this, $method))->getDeclaringClass()->getName();
-
-                if (!in_array($declaringClass, [self::class, EntryLink::class], true)) {
-                    self::$_hyperElementQueries[static::class] = false;
-                }
-            }
-        }
-
-        return self::$_hyperElementQueries[static::class];
-    }
-
     private function _getLinkTargetId(): ?int
     {
         $linkValue = $this->linkValue;
@@ -665,7 +667,9 @@ abstract class ElementLink extends Link implements ElementLinkInterface
         $relations = Hyper::$plugin->getLinkRelations();
         $relations->primePendingOwners();
 
-        return $relations->getPrimedElement($targetId, (int)$siteId);
+        // A type with its own query conditions only reads copies primed for owners, as it always has. Copies
+        // loaded for the field input or Bulk Add skipped its conditions, so it keeps its own lookup there.
+        return $relations->getPrimedElement($targetId, (int)$siteId, !static::usesHyperElementQuery());
     }
 
     private function _matchesElementStatus(ElementInterface $element, mixed $status): bool
