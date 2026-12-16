@@ -1,11 +1,17 @@
 <?php
 
 use craft\db\Query;
+use craft\elements\Entry;
 use craft\helpers\Json;
 use Tests\Support\Fixtures\HyperFixtureFactory as F;
+use verbb\hyper\Hyper;
+use verbb\hyper\console\controllers\ContentController;
+use verbb\hyper\content\ModifyOptions;
+use verbb\hyper\fields\HyperField;
 use verbb\hyper\links;
 use verbb\hyper\migrations\MigrateLinkContent;
 use verbb\hyper\migrations\MigrateLinkitContent;
+use verbb\hyper\services\Content;
 
 it('converts Craft 2 Linkit destinations through the current type mapping', function(string $type, mixed $value, string $handle, mixed $expected) {
     $field = F::hyperField();
@@ -67,7 +73,7 @@ it('repairs only missing element sites and preserves raw rows on conversion reru
     expect($migration->convertModel($field, $input))->toBeNull();
 })->with([MigrateLinkitContent::class, MigrateLinkContent::class])->with([false, true]);
 
-it('persists migration site repairs with dry-run and repeat safety and rebuilds relations', function(string $migrationClass, bool $legacy) {
+it('persists migration site repairs with dry-run and repeat safety and leaves the relation rebuild to sync-relations', function(string $migrationClass, bool $legacy) {
     [$primary, $secondary] = F::ensureSites(2);
     $field = F::hyperField(['multipleLinks' => true]);
     $owner = F::plainEntry(F::entrySection($field), 'Migration owner');
@@ -96,9 +102,70 @@ it('persists migration site repairs with dry-run and repeat safety and rebuilds 
     $migration->processFieldContent();
     $rows[0]['linkSiteId'] = $primary->id;
     expect(Json::decode($read())[$uid])->toEqual($rows);
+    // A site repair alone leaves the index as it was, so the missing rows are rebuilt by `sync-relations`.
+    expect($relations())->toBe([]);
+    $sync = new class('content', Hyper::$plugin) extends ContentController {
+        public function stdout($string) {}
+    };
+    $sync->field = $field->handle;
+    $sync->dryRun = false;
+    expect($sync->actionSyncRelations())->toBe(0);
     expect($relations())->toBe([$primary->id, $secondary->id]);
     $after = $read();
     $migration->processFieldContent();
     expect($read())->toBe($after);
     expect($relations())->toBe([$primary->id, $secondary->id]);
 })->with([MigrateLinkitContent::class, MigrateLinkContent::class])->with([false, true]);
+
+it('rebuilds relations only for fields the content step converted, not for site repairs alone', function(string $migrationClass) {
+    $site = Craft::$app->getSites()->getPrimarySite();
+    $repairField = F::hyperField(['multipleLinks' => true]);
+    $convertField = F::hyperField(['multipleLinks' => true]);
+    $target = F::plainEntry(F::entrySection(), 'Target');
+    $repairOwner = F::plainEntry(F::entrySection($repairField), 'Repair-only owner');
+    $convertSection = F::entrySection($convertField);
+    $convertOwner = F::plainEntry($convertSection, 'Converted owner');
+    $repairSibling = F::plainEntry($convertSection, 'Repaired sibling');
+    $store = function(Entry $owner, HyperField $field, array $value) use ($site): void {
+        $uid = $owner->getFieldLayout()->getFieldByHandle($field->handle)->layoutElement->uid;
+        Craft::$app->db->createCommand()->update('{{%elements_sites}}', ['content' => new yii\db\JsonExpression([$uid => $value])], ['elementId' => $owner->id, 'siteId' => $site->id])->execute();
+        Craft::$app->db->createCommand()->delete('{{%hyper_links}}', ['ownerId' => $owner->id, 'fieldId' => $field->id])->execute();
+    };
+    // Hyper content without a link site, as imports and API saves store it, and no relation rows yet.
+    $store($repairOwner, $repairField, [['linkTypeHandle' => 'entry', 'linkValue' => $target->id]]);
+    $store($repairSibling, $convertField, [['linkTypeHandle' => 'entry', 'linkValue' => $target->id]]);
+    $store($convertOwner, $convertField, $migrationClass === MigrateLinkitContent::class
+        ? ['type' => 'entry', 'entry' => [$target->id]]
+        : ['elementId' => $target->id, 'overrideText' => 'Legacy label']);
+    $targets = fn(Entry $owner, HyperField $field) => array_map('intval', (new Query())->select('targetId')->from('{{%hyper_links}}')->where(['ownerId' => $owner->id, 'fieldId' => $field->id])->column());
+
+    $original = Hyper::$plugin->getContent();
+    $spy = new class extends Content {
+        public array $reconciledFieldIds = [];
+
+        public function reconcileRelations(HyperField $field, ?ModifyOptions $options = null): int
+        {
+            $this->reconciledFieldIds[] = $field->id;
+            return parent::reconcileRelations($field, $options);
+        }
+    };
+    Hyper::$plugin->set('content', $spy);
+
+    try {
+        $migration = new $migrationClass();
+        $migration->fields = (new Query())->from('{{%fields}}')->where(['id' => [$repairField->id, $convertField->id]])->orderBy(['id' => SORT_ASC])->all();
+        $migration->dryRun = false;
+        $migration->processFieldContent();
+    } finally {
+        Hyper::$plugin->set('content', $original);
+    }
+
+    // Both fields were rewritten, but only the field with a real conversion has its index rebuilt,
+    // and that rebuild still covers the field's other owners as before.
+    expect(Json::decode((new Query())->select('content')->from('{{%elements_sites}}')->where(['elementId' => $repairOwner->id, 'siteId' => $site->id])->scalar()))
+        ->toEqual([$repairOwner->getFieldLayout()->getFieldByHandle($repairField->handle)->layoutElement->uid => [['linkTypeHandle' => 'entry', 'linkValue' => $target->id, 'linkSiteId' => $site->id]]]);
+    expect($spy->reconciledFieldIds)->toBe([$convertField->id]);
+    expect($targets($repairOwner, $repairField))->toBe([]);
+    expect($targets($convertOwner, $convertField))->toBe([$target->id]);
+    expect($targets($repairSibling, $convertField))->toBe([$target->id]);
+})->with([MigrateLinkitContent::class, MigrateLinkContent::class]);

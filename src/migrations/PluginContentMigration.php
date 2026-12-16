@@ -19,8 +19,16 @@ use craft\helpers\App;
 use craft\helpers\Console;
 use craft\helpers\Json;
 
+use RuntimeException;
+
 class PluginContentMigration extends PluginMigration
 {
+    // Properties
+    // =========================================================================
+
+    private ?array $_lastRepair = null;
+
+
     // Public Methods
     // =========================================================================
 
@@ -60,7 +68,11 @@ class PluginContentMigration extends PluginMigration
                     $this->stdout("    > Nested/context field (`{$context}`) — migrating owner content.", Console::FG_YELLOW);
                 }
 
-                Hyper::$plugin->getContent()->modifyRaw($field, function(mixed $stored, $ref) use ($field) {
+                // A `linkSiteId` backfill on existing Hyper rows sets the owner row's own site, which
+                // the relation index already uses, so only real conversions need the index rebuilt.
+                $needsSync = false;
+
+                $transform = function(mixed $stored, $ref) use ($field, &$needsSync) {
                     // Convert from the raw stored payload (Linkit / flipbox / Craft Link / oEmbed shapes).
                     // Do not use serializeValues() first — that only works after Hyper hydration.
                     $raw = ElementContentStore::decodeStored($ref->value) ?? [];
@@ -78,6 +90,7 @@ class PluginContentMigration extends PluginMigration
                     }
 
                     $this->contentSiteId = $ref->siteId ?: null;
+                    $this->_lastRepair = null;
 
                     try {
                         $converted = $this->convertModel($field, $raw);
@@ -102,6 +115,10 @@ class PluginContentMigration extends PluginMigration
                     }
 
                     if (is_array($converted)) {
+                        if ($this->_lastRepair === null || $converted !== $this->_lastRepair) {
+                            $needsSync = true;
+                        }
+
                         $this->stdout('    > Migrated content for element #' . $ref->elementId, Console::FG_GREEN);
                         $this->getMigrationResult()?->incrementStat('elementsMigrated');
 
@@ -113,12 +130,30 @@ class PluginContentMigration extends PluginMigration
                     }
 
                     return Change::unchanged();
-                }, new ModifyOptions(
-                    dryRun: $this->dryRun,
-                    syncRelations: $this->syncRelations,
-                    db: $this->db,
-                    persistTransformedValues: true,
-                ));
+                };
+
+                $db = $this->db ?? Craft::$app->getDb();
+
+                if ($this->syncRelations && $db !== Craft::$app->getDb()) {
+                    throw new RuntimeException('Relation synchronization requires the Craft database connection.');
+                }
+
+                $db->transaction(function() use ($field, $transform, &$needsSync): void {
+                    $result = Hyper::$plugin->getContent()->modifyRaw($field, $transform, new ModifyOptions(
+                        dryRun: $this->dryRun,
+                        syncRelations: false,
+                        db: $this->db,
+                        persistTransformedValues: true,
+                    ));
+
+                    if ($needsSync && $this->syncRelations && !$this->dryRun && $result->modified > 0) {
+                        Hyper::$plugin->getContent()->reconcileRelations($field, new ModifyOptions(
+                            syncRelations: true,
+                            db: $this->db,
+                            persistTransformedValues: true,
+                        ));
+                    }
+                });
             }
 
             // Check for Vizy fields, a little different
@@ -193,7 +228,11 @@ class PluginContentMigration extends PluginMigration
 
         unset($row);
 
-        return $changed ? ($isList ? $rows : $rows[0]) : null;
+        if (!$changed) {
+            return null;
+        }
+
+        return $this->_lastRepair = $isList ? $rows : $rows[0];
     }
 
     /**
