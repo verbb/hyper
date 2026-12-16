@@ -172,6 +172,7 @@ class MultisiteLinks extends Component
             return $collection;
         }
 
+        $links = [];
         $payloads = [];
 
         foreach ($collection->getLinks() as $link) {
@@ -179,14 +180,11 @@ class MultisiteLinks extends Component
                 continue;
             }
 
-            $payload = $link->getSerializedValues();
-
-            if ($link instanceof ElementLink) {
-                $payload = $this->localizeElementLinkPayload($payload, $link, $targetSiteId);
-            }
-
-            $payloads[] = $payload;
+            $links[] = $link;
+            $payloads[] = $link->getSerializedValues();
         }
+
+        $payloads = $this->_localizeElementLinkPayloads($links, $payloads, $targetSiteId);
 
         return new LinkCollection($field, $payloads, $element);
     }
@@ -307,6 +305,7 @@ class MultisiteLinks extends Component
         }
 
         $targetUids = array_map(static fn($link) => $link instanceof Link && $link->hasLegacyIdentity() ? null : ($link->uid ?? null), $targetLinks);
+        $links = [];
 
         foreach ($sourceLinks as $index => $sourceLink) {
             if (!$sourceLink instanceof LinkInterface) {
@@ -337,61 +336,128 @@ class MultisiteLinks extends Component
                 $payload['fields'] = $targetPayload['fields'] ?? [];
             }
 
-            if ($sourceLink instanceof ElementLink) {
-                $payload = $this->localizeElementLinkPayload($payload, $sourceLink, $targetSiteId);
-            }
-
+            $links[] = $sourceLink;
             $payloads[] = $payload;
         }
+
+        $payloads = $this->_localizeElementLinkPayloads($links, $payloads, $targetSiteId);
 
         return $field->normalizeValue($payloads, $targetElement);
     }
 
     public function localizeElementLinkPayload(array $payload, ElementLink $link, int $targetSiteId): array
     {
-        $elementType = $link::elementType();
-
-        if (!$elementType::isLocalized()) {
-            return $payload;
-        }
-
-        $linkValue = $payload['linkValue'] ?? null;
-
-        if (is_array($linkValue)) {
-            $referenceId = (int)($linkValue[0] ?? 0) ?: null;
-        } else {
-            $referenceId = (int)$linkValue ?: null;
-        }
-
-        if (!$referenceId) {
-            return $payload;
-        }
-
-        // Publication dates and the overall Enabled setting are shared by every site, so the source
-        // reference is no more available than its translation. Only a copy switched off for the
-        // destination site keeps the source reference. Rendering still checks the status.
-        $element = $this->resolveElement(
-            $elementType,
-            $referenceId,
-            $targetSiteId,
-            null,
-            function(ElementQueryInterface $query, mixed $status) use ($link): void {
-                $link->modifyElementQuery($query, $status);
-                $query->andWhere(['elements_sites.enabled' => true]);
-            },
-        );
-
-        if ($element) {
-            $payload['linkValue'] = [$element->id];
-            $payload['linkSiteId'] = $targetSiteId;
-        }
-
-        return $payload;
+        return $this->_localizeElementLinkPayloads([$link], [$payload], $targetSiteId)[0];
     }
 
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Points each element link at its translation on the target site, when one is enabled there. Destinations
+     * are looked up together for each link type, so a long list doesn't cost a query per link for each other site.
+     */
+    private function _localizeElementLinkPayloads(array $links, array $payloads, int $targetSiteId): array
+    {
+        // Group the destinations by link type, which decides the element type and the query conditions.
+        $groups = [];
+
+        foreach ($links as $key => $link) {
+            if (!$link instanceof ElementLink || !$link::elementType()::isLocalized()) {
+                continue;
+            }
+
+            $linkValue = $payloads[$key]['linkValue'] ?? null;
+            $referenceId = (int)(is_array($linkValue) ? ($linkValue[0] ?? 0) : $linkValue) ?: null;
+
+            if (!$referenceId) {
+                continue;
+            }
+
+            $groupKey = get_class($link) . ':' . $link->handle;
+            $groups[$groupKey]['link'] ??= $link;
+            $groups[$groupKey]['keys'][$key] = $referenceId;
+        }
+
+        foreach ($groups as $group) {
+            $elements = $this->_resolveLocalizedElements($group['link'], array_values(array_unique($group['keys'])), $targetSiteId);
+
+            foreach ($group['keys'] as $key => $referenceId) {
+                if ($element = $elements[$referenceId] ?? null) {
+                    $payloads[$key]['linkValue'] = [$element->id];
+                    $payloads[$key]['linkSiteId'] = $targetSiteId;
+                }
+            }
+        }
+
+        return $payloads;
+    }
+
+    /**
+     * Batched form of resolveElement() for localization, keyed by reference ID. Each link type's own query
+     * conditions apply once to the whole batch.
+     */
+    private function _resolveLocalizedElements(ElementLink $link, array $referenceIds, int $targetSiteId): array
+    {
+        $elementType = $link::elementType();
+
+        // Publication dates and the overall Enabled setting are shared by every site, so only a copy
+        // switched off for the destination site keeps the source reference, as for a single link.
+        $modifyQuery = static function(ElementQueryInterface $query) use ($link): void {
+            $link->modifyElementQuery($query, null);
+            $query->andWhere(['elements_sites.enabled' => true]);
+        };
+
+        $query = $elementType::find()
+            ->id($referenceIds)
+            ->siteId($targetSiteId)
+            ->status(null);
+
+        $modifyQuery($query);
+        $elements = [];
+
+        foreach ($query->all() as $element) {
+            $elements[$element->id] = $element;
+        }
+
+        $missingIds = array_values(array_diff($referenceIds, array_keys($elements)));
+
+        if (!$missingIds) {
+            return $elements;
+        }
+
+        // Fall back to another element with the same canonical element on the destination site, as resolveElement() does.
+        $canonicalIds = [];
+
+        foreach ($elementType::find()->id($missingIds)->site('*')->status(null)->all() as $reference) {
+            $canonicalIds[$reference->id] ??= $reference->getCanonicalId();
+        }
+
+        if (!$canonicalIds) {
+            return $elements;
+        }
+
+        $localizedQuery = $elementType::find()
+            ->siteId($targetSiteId)
+            ->status(null)
+            ->where(['elements.canonicalId' => array_values(array_unique($canonicalIds))]);
+
+        $modifyQuery($localizedQuery);
+        $localized = [];
+
+        foreach ($localizedQuery->all() as $element) {
+            $localized[$element->getCanonicalId()] ??= $element;
+        }
+
+        foreach ($canonicalIds as $referenceId => $canonicalId) {
+            if (isset($localized[$canonicalId])) {
+                $elements[$referenceId] = $localized[$canonicalId];
+            }
+        }
+
+        return $elements;
+    }
 
     private function _serializeLinks(LinkCollectionInterface $collection): string
     {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use craft\elements\Entry;
 use craft\base\Field;
 use Tests\Support\Fixtures\HyperFixtureFactory;
+use Tests\Support\Performance\QueryProfiler;
 use verbb\hyper\Hyper;
 use verbb\hyper\links\Entry as EntryLink;
 use verbb\hyper\links\Url;
@@ -499,3 +500,47 @@ it('localizes shared links to targets that are scheduled, expired or switched of
     // A copy switched off for one site keeps the documented fallback to the source reference.
     'disabled for the destination site' => ['disabled for the destination site', false],
 ]);
+
+it('localizes element links for another site with the same element queries for any number of links', function(string $scenario) {
+    [$primary, $secondary] = HyperFixtureFactory::ensureSites(2);
+    $field = HyperFixtureFactory::hyperField([
+        'multipleLinks' => true,
+        'syncLinksAcrossSites' => $scenario === 'synced per-site resave',
+        'translationMethod' => $scenario === 'shared resave' ? Field::TRANSLATION_METHOD_NONE : Field::TRANSLATION_METHOD_SITE,
+    ]);
+    $section = HyperFixtureFactory::translatableEntrySection($field, 2);
+    $targets = array_map(fn(int $i) => HyperFixtureFactory::localizedEntryPair($section, $primary, $secondary, "Target $i")['primary'], range(1, 10));
+    $payloads = fn(int $count) => array_map(fn($target) => HyperFixtureFactory::entryLinkPayload($target) + ['linkSiteId' => $primary->id], array_slice($targets, 0, $count));
+    $elementQueries = fn(array $profile) => array_sum(array_filter($profile['patterns'], fn(string $query) => str_starts_with($query, 'SELECT `elements`.`id`'), ARRAY_FILTER_USE_KEY));
+
+    $save = function(int $count) use ($scenario, $section, $field, $primary, $secondary, $payloads, $elementQueries): array {
+        if ($scenario === 'per-site create') {
+            $owner = null;
+            $profile = QueryProfiler::profile(function() use ($section, $field, $primary, $payloads, $count, &$owner): bool {
+                $owner = HyperFixtureFactory::plainEntry($section, "Owner $count", [$field->handle => $payloads($count)], $primary);
+
+                return true;
+            });
+        } else {
+            // Resaves change an existing link list, so the other site already has its own copy.
+            $owner = HyperFixtureFactory::plainEntry($section, "Owner $count", [$field->handle => $payloads(1)], $primary);
+            $owner = Entry::find()->id($owner->id)->siteId($primary->id)->status(null)->one();
+            $owner->setFieldValue($field->handle, $payloads($count));
+            $profile = QueryProfiler::profile(fn() => Craft::$app->elements->saveElement($owner));
+        }
+
+        $links = Entry::find()->id($owner->id)->siteId($secondary->id)->status(null)->one()->getFieldValue($field->handle)->getLinks();
+        expect($links)->toHaveCount($count);
+        expect(array_map(fn($link) => $link->linkSiteId, $links))->toBe(array_fill(0, $count, $secondary->id));
+
+        return ['queries' => $profile['queries'], 'elementQueries' => $elementQueries($profile)];
+    };
+
+    // The first save also warms Craft's caches, so it is left out of the comparison.
+    $save(1);
+    $few = $save(2);
+    $many = $save(10);
+
+    // Each other site resolves its translated destinations in one query, however many links there are.
+    expect($many['elementQueries'])->toBe($few['elementQueries']);
+})->with(['shared resave', 'per-site create', 'synced per-site resave']);
