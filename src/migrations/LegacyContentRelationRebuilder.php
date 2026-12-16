@@ -15,6 +15,12 @@ use yii\db\Connection;
 
 class LegacyContentRelationRebuilder
 {
+    // Constants
+    // =========================================================================
+
+    private const PAGE_SIZE = 100;
+
+
     // Properties
     // =========================================================================
 
@@ -78,23 +84,20 @@ class LegacyContentRelationRebuilder
                 ->where(['not', [$column => null]])
                 ->andWhere(['<>', $column, '']);
 
+            // Owner checks, deletes and inserts run once per page of legacy rows.
+            $page = [];
+
             foreach (ElementContentStore::eachRowById($query, $this->_db) as $row) {
-                $ownerId = (int)$row['elementId'];
-                $ownerSiteId = (int)$row['siteId'];
+                $page[] = $row;
 
-                if (!$this->_isIndexableOwner($ownerId, $ownerSiteId)) {
-                    continue;
+                if (count($page) === self::PAGE_SIZE) {
+                    $synced += $this->_syncPage($field, $page);
+                    $page = [];
                 }
+            }
 
-                $value = ElementContentStore::decodeStored($row['value']);
-
-                if (!is_array($value)) {
-                    continue;
-                }
-
-                $collection = new LinkCollection($field, $value, ownerSiteId: $ownerSiteId);
-                $this->_syncCollection($field, $ownerId, $ownerSiteId, $collection);
-                $synced++;
+            if ($page) {
+                $synced += $this->_syncPage($field, $page);
             }
         }
 
@@ -153,37 +156,124 @@ class LegacyContentRelationRebuilder
     }
 
     /**
-     * Check that a legacy row belongs to an indexable element and an undeleted site.
+     * Index one page of legacy rows, skipping rows whose owner is deleted, a draft
+     * or revision, or has no content row on an undeleted site.
      *
-     * @param int $ownerId
-     * @param int $ownerSiteId
-     * @return bool
+     * @param HyperField $field
+     * @param array $page
+     * @return int
      */
-    private function _isIndexableOwner(int $ownerId, int $ownerSiteId): bool
+    private function _syncPage(HyperField $field, array $page): int
     {
-        $owner = (new Query())
-            ->select(['dateDeleted', 'draftId', 'revisionId'])
+        $ownerIds = array_values(array_unique(array_map(static fn(array $row): int => (int)$row['elementId'], $page)));
+        $owners = (new Query())
+            ->select(['id', 'dateDeleted', 'draftId', 'revisionId'])
             ->from(Table::ELEMENTS)
-            ->where(['id' => $ownerId])
-            ->one($this->_db);
+            ->where(['id' => $ownerIds])
+            ->indexBy('id')
+            ->all($this->_db);
+        $ownerSites = [];
 
-        if (!$owner || $owner['dateDeleted'] || $owner['draftId'] || $owner['revisionId']) {
-            return false;
-        }
-
-        return (new Query())
+        $siteRows = (new Query())
+            ->select(['content.elementId', 'content.siteId'])
             ->from(['content' => Table::ELEMENTS_SITES])
             ->innerJoin(['sites' => Table::SITES], '[[sites.id]] = [[content.siteId]]')
-            ->where(['content.elementId' => $ownerId, 'content.siteId' => $ownerSiteId, 'sites.dateDeleted' => null])
-            ->exists($this->_db);
+            ->where(['content.elementId' => $ownerIds, 'sites.dateDeleted' => null])
+            ->all($this->_db);
+
+        foreach ($siteRows as $siteRow) {
+            $ownerSites[$siteRow['elementId'] . ':' . $siteRow['siteId']] = true;
+        }
+
+        // Keyed by owner and site, so the last row for an owner and site is the one indexed.
+        $rowsByOwner = [];
+        $synced = 0;
+
+        foreach ($page as $row) {
+            $ownerId = (int)$row['elementId'];
+            $ownerSiteId = (int)$row['siteId'];
+            $owner = $owners[$ownerId] ?? null;
+
+            if (!$owner
+                || $owner['dateDeleted']
+                || $owner['draftId']
+                || $owner['revisionId']
+                || !isset($ownerSites[$ownerId . ':' . $ownerSiteId])) {
+                continue;
+            }
+
+            $value = ElementContentStore::decodeStored($row['value']);
+
+            if (!is_array($value)) {
+                continue;
+            }
+
+            $collection = new LinkCollection($field, $value, ownerSiteId: $ownerSiteId);
+            $rowsByOwner[$ownerId . ':' . $ownerSiteId] = [
+                'ownerId' => $ownerId,
+                'ownerSiteId' => $ownerSiteId,
+                'rows' => $this->_relationRows($field, $ownerId, $ownerSiteId, $collection),
+            ];
+            $synced++;
+        }
+
+        if (!$rowsByOwner) {
+            return $synced;
+        }
+
+        $rows = array_merge(...array_values(array_column($rowsByOwner, 'rows')));
+
+        if ($rows) {
+            $targets = (new Query())
+                ->select(['id', 'type'])
+                ->from(Table::ELEMENTS)
+                ->where(['id' => array_values(array_unique(array_column($rows, 'targetId')))])
+                ->indexBy('id')
+                ->all($this->_db);
+            $rows = array_values(array_filter(
+                $rows,
+                static fn(array $row): bool =>
+                isset($targets[$row['targetId']]) && $targets[$row['targetId']]['type'] === $row['targetType']
+            ));
+        }
+
+        // PostgreSQL expands a row-value IN into an OR list, so owners are grouped by site into one
+        // `ownerSiteId = ? AND ownerId IN (…)` term each, as `LinkRelations::getRelationRowsForOwners()` does.
+        $ownerIdsBySite = [];
+
+        foreach ($rowsByOwner as $owner) {
+            $ownerIdsBySite[$owner['ownerSiteId']][] = $owner['ownerId'];
+        }
+
+        $ownerCondition = ['or'];
+
+        foreach ($ownerIdsBySite as $ownerSiteId => $siteOwnerIds) {
+            $ownerCondition[] = ['ownerSiteId' => $ownerSiteId, 'ownerId' => $siteOwnerIds];
+        }
+
+        $this->_db->createCommand()->delete(LinkRelation::tableName(), [
+            'and',
+            ['fieldId' => $field->id],
+            $ownerCondition,
+        ])->execute();
+
+        foreach (array_chunk($rows, 500) as $batch) {
+            $this->_db->createCommand()->batchInsert(
+                LinkRelation::tableName(),
+                array_keys($batch[0]),
+                array_map('array_values', $batch),
+            )->execute();
+        }
+
+        return $synced;
     }
 
-    private function _syncCollection(
+    private function _relationRows(
         HyperField $field,
         int $ownerId,
         int $ownerSiteId,
         LinkCollection $collection,
-    ): void {
+    ): array {
         $rows = [];
 
         foreach ($collection->getLinks() as $sortOrder => $link) {
@@ -213,32 +303,6 @@ class LegacyContentRelationRebuilder
             ];
         }
 
-        if ($rows) {
-            $targets = (new Query())
-                ->select(['id', 'type'])
-                ->from(Table::ELEMENTS)
-                ->where(['id' => array_values(array_unique(array_column($rows, 'targetId')))])
-                ->indexBy('id')
-                ->all($this->_db);
-            $rows = array_values(array_filter(
-                $rows,
-                static fn(array $row): bool =>
-                isset($targets[$row['targetId']]) && $targets[$row['targetId']]['type'] === $row['targetType']
-            ));
-        }
-
-        $this->_db->createCommand()->delete(LinkRelation::tableName(), [
-            'fieldId' => $field->id,
-            'ownerId' => $ownerId,
-            'ownerSiteId' => $ownerSiteId,
-        ])->execute();
-
-        foreach (array_chunk($rows, 500) as $batch) {
-            $this->_db->createCommand()->batchInsert(
-                LinkRelation::tableName(),
-                array_keys($batch[0]),
-                array_map('array_values', $batch),
-            )->execute();
-        }
+        return $rows;
     }
 }
