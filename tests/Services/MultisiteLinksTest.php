@@ -380,6 +380,56 @@ it('localizes element links when propagateValue is called for shared fields', fu
     expect($linkB->getElement()?->siteId)->toBe($sites[1]->id);
 });
 
+it('localizes a shared field’s element links when an entry is first saved with the site recorded', function(bool $multiple) {
+    [$primary, $secondary] = HyperFixtureFactory::ensureSites(2);
+    $field = HyperFixtureFactory::hyperField(['multipleLinks' => $multiple, 'translationMethod' => Field::TRANSLATION_METHOD_NONE]);
+    $section = HyperFixtureFactory::translatableEntrySection($field, 2);
+    $targets = HyperFixtureFactory::localizedEntryPair($section, $primary, $secondary, 'Shared target');
+
+    // Created in one save, as in the docs' programmatic example, so Craft copies the value to the new site
+    // without calling propagateValue().
+    $owner = HyperFixtureFactory::plainEntry($section, 'Owner', [
+        $field->handle => [HyperFixtureFactory::entryLinkPayload($targets['primary']) + ['linkSiteId' => $primary->id]],
+    ], $primary);
+
+    Hyper::$plugin->getLinkRelations()->resetRequestState();
+    $reload = fn($site) => Entry::find()->id($owner->id)->siteId($site->id)->status(null)->one();
+    $link = $reload($secondary)->getFieldValue($field->handle)->getLinks()[0];
+    expect($link->linkSiteId)->toBe($secondary->id);
+    expect($link->getElement()?->siteId)->toBe($secondary->id);
+    expect($link->getUrl())->toBe($targets['secondary']->getUrl());
+    expect($reload($primary)->getFieldValue($field->handle)->getLinks()[0]->linkSiteId)->toBe($primary->id);
+    $indexed = (new \craft\db\Query())->select('targetSiteId')->from('{{%hyper_links}}')
+        ->where(['ownerId' => $owner->id, 'ownerSiteId' => $secondary->id, 'fieldId' => $field->id])->column();
+    expect(array_map('intval', $indexed))->toBe([$secondary->id]);
+})->with(['single link' => false, 'multiple links' => true]);
+
+it('localizes a shared field’s element links when a section is enabled for another site', function() {
+    [$primary, $secondary] = HyperFixtureFactory::ensureSites(2);
+    $field = HyperFixtureFactory::hyperField(['translationMethod' => Field::TRANSLATION_METHOD_NONE]);
+    $targets = HyperFixtureFactory::localizedEntryPair(HyperFixtureFactory::entrySection(null, null, true), $primary, $secondary, 'Shared target');
+    $section = HyperFixtureFactory::entrySection($field);
+    $owner = HyperFixtureFactory::plainEntry($section, 'Owner', [
+        $field->handle => [HyperFixtureFactory::entryLinkPayload($targets['primary']) + ['linkSiteId' => $primary->id]],
+    ], $primary);
+
+    $siteSettings = $section->getSiteSettings();
+    $siteSettings[$secondary->id] = new \craft\models\Section_SiteSettings([
+        'siteId' => $secondary->id, 'enabledByDefault' => true, 'hasUrls' => true, 'uriFormat' => $section->handle . '/{slug}', 'template' => '_hyper-test/entry',
+    ]);
+    $section->setSiteSettings($siteSettings);
+    expect(Craft::$app->getEntries()->saveSection($section))->toBeTrue();
+
+    // Copy the entry to the new site, as `resave/entries --propagate-to` does. The queued resave is left
+    // unrun, because a later resave of the shared field would localize it through propagateValue().
+    Craft::$app->getElements()->propagateElements(Entry::find()->id($owner->id)->siteId($primary->id)->status(null), $secondary->id);
+
+    Hyper::$plugin->getLinkRelations()->resetRequestState();
+    $link = Entry::find()->id($owner->id)->siteId($secondary->id)->status(null)->one()?->getFieldValue($field->handle)->getLinks()[0];
+    expect($link?->linkSiteId)->toBe($secondary->id);
+    expect($link?->getElement()?->siteId)->toBe($secondary->id);
+});
+
 it('stores the sync setting and treats fields saved without it as not syncing', function() {
     $field = HyperFixtureFactory::hyperField(['multipleLinks' => true, 'syncLinksAcrossSites' => true, 'translationMethod' => Field::TRANSLATION_METHOD_SITE]);
     expect($field->syncLinksAcrossSites)->toBeTrue();

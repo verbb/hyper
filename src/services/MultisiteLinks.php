@@ -81,11 +81,15 @@ class MultisiteLinks extends Component
 
     public function shouldLocalizePropagatedValue(HyperField $field, ElementInterface $element): bool
     {
+        // Craft copies every value to a site that is new to the element without calling propagateValue(),
+        // which localizes shared values on later saves. Localize that copy too, whatever the translation method.
         if (
             $element->propagating &&
-            ($element->propagateAll || ($element->isNewForSite && !isset($element->duplicateOf))) &&
             isset($element->propagatingFrom) &&
-            $field->getTranslationKey($element) !== $field->getTranslationKey($element->propagatingFrom)
+            (
+                ($element->isNewForSite && !isset($element->duplicateOf)) ||
+                ($element->propagateAll && $field->getTranslationKey($element) !== $field->getTranslationKey($element->propagatingFrom))
+            )
         ) {
             return true;
         }
