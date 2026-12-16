@@ -127,6 +127,40 @@ it('converts and repairs Linkit and Link content in Vizy with the owning site', 
     expect(LinkRelation::find()->where(['ownerId' => $owner->id, 'fieldId' => $field->id])->count())->toBe(0);
 })->with(['legacy-linkit', 'repair-linkit', 'repair-link'])->with([false, true]);
 
+it('does not scan owner rows for durable values when migrating Vizy content', function() {
+    if (Craft::$app->getDb()->getIsPgsql()) {
+        $this->markTestSkipped('Counts MySQL session statements.');
+    }
+
+    if (!Craft::$app->plugins->isPluginInstalled('vizy')) {
+        Craft::$app->plugins->installPlugin('vizy');
+    }
+    $field = F::hyperField();
+    $migration = new verbb\hyper\migrations\MigrateCraftLinkContent();
+    $migration->dryRun = true;
+    $statements = function() use ($migration, $field): int {
+        $questions = fn() => (int)Craft::$app->db->createCommand("SHOW SESSION STATUS LIKE 'Questions'")->queryOne()['Value'];
+        $before = $questions();
+        $migration->migrateVizyContent(['id' => $field->id], $field);
+
+        return $questions() - $before - 1;
+    };
+
+    // Warm the field and layout caches before each measurement.
+    $statements();
+    $unplaced = $statements();
+
+    // Values in top-level and Matrix placements have durable owners, which the main content pass handles.
+    $section = F::entrySection($field);
+    F::entryWithLinks($section, [F::urlLinkPayload('https://example.test/top-level')]);
+    $matrix = F::matrixFieldWithHyper($field);
+    F::entryWithMatrixHyperLink(F::entrySectionWithField($matrix['matrix']), $matrix['matrix'], $field, $matrix['blockEntryType'], [F::urlLinkPayload('https://example.test/matrix')]);
+    Craft::$app->fields->refreshFields();
+    $statements();
+
+    expect($statements())->toBe($unplaced);
+});
+
 function vizyRichTextNodes(): array
 {
     return [

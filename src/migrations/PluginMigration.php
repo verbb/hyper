@@ -170,8 +170,9 @@ class PluginMigration extends Migration
         // Flattening only visits leaves and misses array-valued fields. Use Hyper's
         // nested content references, which preserve both arrays and encoded strings.
         // Vizy nodes do not have durable element owners, so do not sync their index.
+        // Values with a durable owner are skipped below, so don't scan every owner row for them.
         $store = new ElementContentStore($this->db);
-        $store->eachFieldValue($field, function($ref) use ($field) {
+        $store->eachNonDurableFieldValue($field, function($ref) use ($field) {
             if ($ref->hasDurableOwner) {
                 return false;
             }
@@ -198,6 +199,7 @@ class PluginMigration extends Migration
                 $ref->value = $converted;
                 $this->getMigrationResult()?->incrementStat('vizyBlocksMigrated');
             }
+
             return true;
         }, new ModifyOptions(dryRun: $this->dryRun, syncRelations: false, db: $this->db));
     }

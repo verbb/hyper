@@ -107,30 +107,21 @@ class ElementContentStore
         callable $callback,
         ?ModifyOptions $options = null,
     ): ModifyResult {
-        $options ??= new ModifyOptions();
-        $options = $this->_withExpandedElementIds($field, $options);
-        $result = new ModifyResult();
+        return $this->_eachFieldValue($field, $callback, $options, true);
+    }
 
-        foreach ($this->findLayoutUids($field) as $layoutUid) {
-            $this->_eachTopLevelValueForLayoutUid($field, $layoutUid, $callback, $options, $result);
-        }
-
-        if ($options->includeNested) {
-            $this->_eachEmbeddedValue($field, $callback, $options, $result);
-
-            $finder = new NestedFieldPlacementFinder($this);
-
-            foreach ($finder->findPlacements($field) as $placement) {
-                if ($placement->locator instanceof VizyNestedFieldLocator
-                    && method_exists(Craft::$app->getPlugins()->getPlugin('vizy')?->getContent() ?? new \stdClass(), 'getRawContentAdapter')) {
-                    continue;
-                }
-
-                $this->_eachNestedValueForPlacement($field, $placement, $callback, $options, $result);
-            }
-        }
-
-        return $result;
+    /**
+     * Visits only the values without a durable element owner (embedded raw content and Vizy nodes), in the
+     * same order as `eachFieldValue()`. Callers that ignore durable values skip scanning every owner row.
+     *
+     * @internal
+     */
+    public function eachNonDurableFieldValue(
+        FieldInterface $field,
+        callable $callback,
+        ?ModifyOptions $options = null,
+    ): ModifyResult {
+        return $this->_eachFieldValue($field, $callback, $options, false);
     }
 
     public function eachTopLevelValue(
@@ -168,6 +159,47 @@ class ElementContentStore
 
     // Private Methods
     // =========================================================================
+
+    private function _eachFieldValue(
+        FieldInterface $field,
+        callable $callback,
+        ?ModifyOptions $options,
+        bool $includeDurable,
+    ): ModifyResult {
+        $options ??= new ModifyOptions();
+        $options = $this->_withExpandedElementIds($field, $options);
+        $result = new ModifyResult();
+
+        // Top-level values always belong to a durable owner
+        if ($includeDurable) {
+            foreach ($this->findLayoutUids($field) as $layoutUid) {
+                $this->_eachTopLevelValueForLayoutUid($field, $layoutUid, $callback, $options, $result);
+            }
+        }
+
+        if ($options->includeNested) {
+            $this->_eachEmbeddedValue($field, $callback, $options, $result);
+
+            $finder = new NestedFieldPlacementFinder($this);
+
+            foreach ($finder->findPlacements($field) as $placement) {
+                $isVizy = $placement->locator instanceof VizyNestedFieldLocator;
+
+                if ($isVizy && method_exists(Craft::$app->getPlugins()->getPlugin('vizy')?->getContent() ?? new \stdClass(), 'getRawContentAdapter')) {
+                    continue;
+                }
+
+                // Matrix, Neo and Super Table values belong to a durable owner (see `_eachNestedValueForPlacement()`)
+                if (!$includeDurable && !$isVizy) {
+                    continue;
+                }
+
+                $this->_eachNestedValueForPlacement($field, $placement, $callback, $options, $result);
+            }
+        }
+
+        return $result;
+    }
 
     private function _eachEmbeddedValue(FieldInterface $field, callable $callback, ModifyOptions $options, ModifyResult $result): void
     {
