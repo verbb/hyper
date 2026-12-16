@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use craft\db\Table;
 use craft\elements\Entry;
 use craft\base\Field;
+use craft\helpers\Db;
 use Tests\Support\Fixtures\HyperFixtureFactory;
 use Tests\Support\Performance\QueryProfiler;
 use verbb\hyper\Hyper;
@@ -574,9 +576,15 @@ it('localizes element links for another site with the same element queries for a
         } else {
             // Resaves change an existing link list, so the other site already has its own copy.
             $owner = HyperFixtureFactory::plainEntry($section, "Owner $count", [$field->handle => $payloads(1)], $primary);
+            // Craft skips the revision when a resave lands in the same second as the last one, which would add a
+            // revision's queries to some saves and not others. Backdating the first revision makes every resave record one.
+            $revisionIds = Entry::find()->revisionOf($owner->id)->siteId($primary->id)->status(null)->ids();
+            expect($revisionIds)->toHaveCount(1);
+            Db::update(Table::ELEMENTS, ['dateCreated' => Db::prepareDateForDb(new DateTime('-1 day'))], ['id' => $revisionIds]);
             $owner = Entry::find()->id($owner->id)->siteId($primary->id)->status(null)->one();
             $owner->setFieldValue($field->handle, $payloads($count));
             $profile = QueryProfiler::profile(fn() => Craft::$app->elements->saveElement($owner));
+            expect((int)Entry::find()->revisionOf($owner->id)->siteId($primary->id)->status(null)->count())->toBe(2);
         }
 
         $links = Entry::find()->id($owner->id)->siteId($secondary->id)->status(null)->one()->getFieldValue($field->handle)->getLinks();
