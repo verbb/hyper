@@ -4,6 +4,9 @@ namespace verbb\hyper\migrations;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\links as linkTypes;
 
+use craft\db\Query;
+use craft\db\Table;
+use craft\elements\Entry as EntryElement;
 use craft\helpers\Console;
 
 class MigrateEntrifyCategories extends PluginContentMigration
@@ -12,6 +15,9 @@ class MigrateEntrifyCategories extends PluginContentMigration
     // =========================================================================
 
     public string $oldFieldTypeClass = HyperField::class;
+
+    private array $_elementTypes = [];
+    private array $_keptIds = [];
 
 
     // Public Methods
@@ -41,6 +47,7 @@ class MigrateEntrifyCategories extends PluginContentMigration
 
             if (!$this->_isCategoryLink($field, $row)) {
                 $links[] = $row;
+
                 continue;
             }
 
@@ -50,6 +57,21 @@ class MigrateEntrifyCategories extends PluginContentMigration
 
             if (!$elementId) {
                 $links[] = $row;
+
+                continue;
+            }
+
+            // Craft entrifies one category group per run, so a site can keep other groups as categories.
+            // Only links whose target is now an entry can change type.
+            if (!$this->_isEntry($elementId)) {
+                // Report each kept category once, rather than once per link on every owner and site.
+                if (!isset($this->_keptIds[$elementId])) {
+                    $this->_keptIds[$elementId] = true;
+                    $this->stdout("    > Kept links to category #{$elementId} because it isn’t an entry.", Console::FG_YELLOW);
+                }
+
+                $links[] = $row;
+
                 continue;
             }
 
@@ -95,6 +117,20 @@ class MigrateEntrifyCategories extends PluginContentMigration
         }
 
         return false;
+    }
+
+    private function _isEntry(int $elementId): bool
+    {
+        // Links on every owner and site can share a target, so look each ID up once.
+        if (!array_key_exists($elementId, $this->_elementTypes)) {
+            $this->_elementTypes[$elementId] = (new Query())
+                ->select(['type'])
+                ->from(Table::ELEMENTS)
+                ->where(['id' => $elementId])
+                ->scalar($this->db);
+        }
+
+        return $this->_elementTypes[$elementId] === EntryElement::class;
     }
 
     private function _resolveEntryHandle(HyperField $field): ?string

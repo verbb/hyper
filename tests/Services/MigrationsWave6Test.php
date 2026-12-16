@@ -78,17 +78,19 @@ it('remaps category links to entries for entrification', function() {
     }
 
     $migrator = new MigrateEntrifyCategories();
+    // Craft entrify keeps the same ID, so the target is now an entry.
+    $target = HyperFixtureFactory::plainEntry(HyperFixtureFactory::entrySection(), 'Entrified category');
 
     $converted = $migrator->convertModel($field, [[
         'linkTypeHandle' => $categoryHandle,
         'handle' => $categoryHandle,
         'type' => Category::class,
-        'linkValue' => 10,
+        'linkValue' => $target->id,
         'linkSiteId' => 1,
     ]]);
 
     expect($converted)->toBeArray();
-    expect($converted[0]['linkValue'])->toBe(10); // Craft entrify keeps the same ID
+    expect($converted[0]['linkValue'])->toBe($target->id);
     expect($converted[0]['linkTypeHandle'])->toBe($entryHandle);
     expect($converted[0]['type'])->toBe(Entry::class);
 });

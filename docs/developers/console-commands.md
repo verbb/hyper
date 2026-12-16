@@ -104,7 +104,7 @@ php craft hyper/migrate/oembed
 ::: reference
 ### `hyper/migrate/entrify-categories`
 
-Updates Category links to Entry links with the same element IDs, for sites that have converted their categories to entries with Craft’s entrification. Follow [the entrification guide](/guides/migrations-upgrades/converting-category-links-to-entry-links) for the full process.
+Updates Category links to Entry links with the same element IDs, for sites that have converted their categories to entries with Craft’s entrification. Only links whose category is now an entry are converted, so links to category groups you haven’t entrified are kept. Follow [the entrification guide](/guides/migrations-upgrades/converting-category-links-to-entry-links) for the full process.
 
 | Option | Description | Default |
 | --- | --- | --- |
