@@ -1121,3 +1121,80 @@ it('limits single and bulk asset pickers to viewable volumes', function(bool $bu
     ], controllerClass: \craft\controllers\ElementSelectorModalsController::class);
     expect($response->data['html'])->toContain($volumes['allowed']->name)->not->toContain($volumes['denied']->name);
 })->with([false, true]);
+
+it('limits single and bulk category and user pickers to elements the current user can view', function(bool $bulk) {
+    $f = $this->cpFixture;
+    $groups = [];
+    $categories = [];
+    foreach (['allowed', 'denied'] as $role) {
+        $handle = F::handle('pickerCategories');
+        $group = new \craft\models\CategoryGroup(['name' => $handle, 'handle' => $handle]);
+        $group->setSiteSettings(array_map(fn($site) => new \craft\models\CategoryGroup_SiteSettings([
+            'siteId' => $site->id, 'hasUrls' => false,
+        ]), Craft::$app->sites->getAllSites()));
+        expect(Craft::$app->categories->saveGroup($group))->toBeTrue();
+        $category = new \craft\elements\Category(['groupId' => $group->id, 'siteId' => $f['site']->id, 'title' => $handle]);
+        expect(Craft::$app->elements->saveElement($category))->toBeTrue();
+        $groups[$role] = $group;
+        $categories[$role] = $category;
+    }
+    $editor = $f['users']['editor'];
+    $other = $f['users']['otherEditor'];
+    Craft::$app->set('userPermissions', new \craft\services\UserPermissions());
+    $permissions = Craft::$app->userPermissions->getPermissionsByUserId($editor->id);
+    expect(Craft::$app->userPermissions->saveUserPermissions($editor->id, [...$permissions, 'viewCategories:' . $groups['allowed']->uid]))->toBeTrue();
+    $editor = User::find()->id($editor->id)->one();
+    $settings = function(\verbb\hyper\base\ElementLink $link, User $user) use ($bulk, $f): array {
+        $field = $f['field'];
+        $field->setLinkTypes([F::linkTypeConfig($link)]);
+        $script = CpActionRequest::asUser($user, function() use ($bulk, $link, $field) {
+            $view = Craft::$app->getView();
+            $view->startJsBuffer();
+            try {
+                $html = $bulk ? $field->getBulkElementSelectHtml($link->handle) : $link->getInputHtml(new \verbb\hyper\fieldlayoutelements\LinkField(), $field);
+            } finally {
+                $script = $view->clearJsBuffer();
+            }
+            return $html . $script;
+        });
+        preg_match('/new Craft\\.BaseElementSelectInput\\((?:[^,{]+,\s*)?(\{[^\n]+\})\);/', $script, $matches);
+        expect($matches)->toHaveCount(2);
+        return Json::decode($matches[1]);
+    };
+    // Every element the picker offers must pass the view check that saving the link applies.
+    $offered = fn(User $user, array $settings, \craft\elements\db\ElementQueryInterface $query) => CpActionRequest::asUser($user, function() use ($user, $settings, $query) {
+        $elements = Craft::configure(clone $query, $settings['criteria'])->all();
+        foreach ($elements as $element) {
+            expect(Craft::$app->elements->canView($element, $user))->toBeTrue();
+        }
+        return array_map(fn($element) => (int)$element->id, $elements);
+    });
+
+    try {
+        $category = $settings(new \verbb\hyper\links\Category(['allowElementsWithoutUri' => true]), $editor);
+        $response = CpActionRequest::run('body', $editor, [
+            'elementType' => \craft\elements\Category::class,
+            'context' => $category['modalSettings']['context'] ?? $category['context'] ?? 'field',
+            'sources' => $category['sources'],
+            'siteId' => $f['site']->id,
+        ], controllerClass: \craft\controllers\ElementSelectorModalsController::class);
+        expect($response->data['html'])
+            ->toContain('group:' . $groups['allowed']->uid)
+            ->not->toContain('group:' . $groups['denied']->uid);
+        $query = \craft\elements\Category::find()->siteId($f['site']->id)->id(array_map(fn($category) => $category->id, $categories));
+        expect($offered($editor, $category, $query))->toBe([(int)$categories['allowed']->id]);
+
+        // Without viewUsers, the only user someone can view is themselves.
+        $query = User::find()->id([$editor->id, $other->id]);
+        expect($offered($editor, $settings(new \verbb\hyper\links\User(), $editor), $query))->toBe([(int)$editor->id]);
+        expect(Craft::$app->userPermissions->saveUserPermissions($editor->id, [...$permissions, 'viewUsers']))->toBeTrue();
+        $editor = User::find()->id($editor->id)->one();
+        $ids = $offered($editor, $settings(new \verbb\hyper\links\User(), $editor), $query);
+        sort($ids);
+        expect($ids)->toBe([(int)$editor->id, (int)$other->id]);
+    } finally {
+        foreach ($groups as $group) {
+            Craft::$app->categories->deleteGroupById($group->id);
+        }
+    }
+})->with([false, true]);

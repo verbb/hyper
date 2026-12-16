@@ -12,6 +12,7 @@ use craft\base\Element;
 use craft\base\ElementInterface;
 use craft\base\conditions\ConditionInterface;
 use craft\elements\Asset;
+use craft\elements\Category;
 use craft\elements\Entry;
 use craft\elements\conditions\ElementConditionInterface;
 use craft\elements\db\ElementQueryInterface;
@@ -530,9 +531,19 @@ abstract class ElementLink extends Link implements ElementLinkInterface
         return $rules;
     }
 
+    /**
+     * Whether the element query's "editable" criterion and index sources follow view permissions.
+     * User queries have neither, so the User link limits its own picker.
+     */
     private function _hasViewableQuery(): bool
     {
-        return is_a(static::elementType(), Entry::class, true) || is_a(static::elementType(), Asset::class, true);
+        foreach ([Entry::class, Asset::class, Category::class] as $elementType) {
+            if (is_a(static::elementType(), $elementType, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function _sourceKeyHasElementUris(string $sourceKey): bool

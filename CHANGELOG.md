@@ -14,6 +14,7 @@
 - Fixed conditional fields inside a Content Block in a link not showing or hiding until the entry was saved, and each change in the block logging a server error.
 - Fixed element link pickers and the **Bulk Add** picker ignoring selectable condition rules that refer to the element being edited, such as an Author rule set to `{{ authorId }}`.
 - Fixed element link pickers opening on the control panel’s site instead of the site being edited in a slideout, which saved links to the wrong site’s content.
+- Fixed Category and User link pickers offering categories and users the editor can’t view, which then couldn’t be saved. Editors without the “View users” permission now only see themselves in User link pickers.
 - Fixed paste, **Bulk Add** and other link actions failing in Hyper fields on users and addresses for editors who can’t edit the primary site.
 - Fixed `hyper/migrate/entrify-categories` converting links to categories in groups that hadn’t been entrified, which left those links empty.
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.

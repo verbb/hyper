@@ -28,6 +28,24 @@ class User extends ElementLink
     }
 
 
+    // Public Methods
+    // =========================================================================
+
+    public function getInputCriteria(): array
+    {
+        $criteria = parent::getInputCriteria();
+        $user = Craft::$app->getUser()->getIdentity();
+
+        // User queries have no "editable" criterion. Without viewUsers, the only user someone can view
+        // is themselves, so offer just them rather than users the link's save check would refuse.
+        if (!Craft::$app->getRequest()->getIsConsoleRequest() && !$user?->can('viewUsers')) {
+            $criteria['id'] = $user?->id ?? 0;
+        }
+
+        return $criteria;
+    }
+
+
     // Protected Methods
     // =========================================================================
 
