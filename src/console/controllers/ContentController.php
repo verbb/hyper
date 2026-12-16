@@ -8,6 +8,7 @@ use verbb\hyper\fields\HyperField;
 use verbb\hyper\Hyper;
 use verbb\hyper\links\Embed;
 use verbb\hyper\models\LinkCollection;
+use verbb\hyper\models\LinkInstance;
 
 use Craft;
 use craft\helpers\Console;
@@ -21,6 +22,12 @@ use yii\console\ExitCode;
  */
 class ContentController extends Controller
 {
+    // Constants
+    // =========================================================================
+
+    private const EMBED_CANDIDATE_LIMIT = 5000;
+
+
     // Properties
     // =========================================================================
 
@@ -225,6 +232,20 @@ class ContentController extends Controller
                 contentContains: $this->contentContains,
             );
 
+            // Loading every stored value into links costs far more than reading which link types
+            // it holds, and most values have no Embed link. Owners without one are left out.
+            $candidateIds = $this->_embedCandidateElementIds($field, $options);
+
+            if ($candidateIds === []) {
+                continue;
+            }
+
+            // Expanding an explicit list to nested entries could reach beyond it, so only an
+            // unfiltered run is narrowed to the owners found.
+            if ($elementIds === null && count($candidateIds) <= self::EMBED_CANDIDATE_LIMIT) {
+                $options->elementIds = $candidateIds;
+            }
+
             if (!$dryRun) {
                 // Fetch every URL found so far before writing, so the write transaction only fetches links saved since.
                 $pending = [];
@@ -315,6 +336,44 @@ class ContentController extends Controller
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Returns the IDs of elements whose stored values for the field could hold an Embed link: any link
+     * whose type isn't one of the field's other link types, including legacy and unknown types.
+     */
+    private function _embedCandidateElementIds(HyperField $field, ModifyOptions $options): array
+    {
+        $otherHandles = [];
+
+        foreach ($field->getLinkTypes() as $linkType) {
+            // Hydration takes the first type with a handle, so a handle an Embed type also has stays a candidate.
+            if (!$linkType instanceof Embed && $linkType->handle && !$field->getLinkTypeByHandle($linkType->handle) instanceof Embed) {
+                $otherHandles[$linkType->handle] = true;
+            }
+        }
+
+        $elementIds = [];
+
+        (new ElementContentStore($options->db))->eachFieldValue($field, function(ContentRef $ref) use ($field, $otherHandles, &$elementIds): bool {
+            if (isset($elementIds[$ref->elementId])) {
+                return false;
+            }
+
+            $value = ElementContentStore::decodeStored($ref->value);
+
+            foreach (is_array($value) ? $value : [] as $data) {
+                if (!is_array($data) || !isset($otherHandles[LinkInstance::fromSerialized($data, $field)->linkTypeHandle])) {
+                    $elementIds[$ref->elementId] = true;
+
+                    break;
+                }
+            }
+
+            return false;
+        }, $options);
+
+        return array_keys($elementIds);
+    }
 
     /**
      * Visits every Embed link of a field. Passing `$pending` only collects the URLs to fetch.

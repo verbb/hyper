@@ -11,6 +11,7 @@
 - Improved the performance of updating from Craft 4 on sites with Hyper fields in Neo blocks or Super Table rows.
 - Improved the performance of the `hyper/content/modify` and `hyper/content/sync-relations` console commands with `--include-nested=0` for Hyper fields that are also used inside a Matrix or Neo field.
 - Improved the performance of content migrations when Vizy is installed.
+- Improved the performance of `hyper/content/refresh-embeds` on sites with many Hyper values and few or no Embed links.
 
 ### Fixed
 

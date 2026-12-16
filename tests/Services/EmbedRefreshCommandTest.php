@@ -357,3 +357,22 @@ it('refreshes unsigned embed links in Matrix nested entries', function() {
 
     expect(refreshEmbedsLink($nestedId, $field)->getIframeSrc())->toBe('https://player.test/embed/1');
 });
+
+it('finds embed links whose handle the Embed type shares with a later link type', function() {
+    $field = F::hyperField(['linkTypes' => [Url::class, Embed::class]]);
+    $entry = refreshEmbedsStoredEntry(F::entrySection($field), $field, refreshEmbedsLegacyValue('http://synthetic.test/embed-page'));
+
+    // Hyper 2 didn't require unique handles, and project config applies field settings without validation.
+    $embed = F::linkTypeConfig(Embed::class);
+    $embed['handle'] = Embed::typeKey();
+    $url = F::linkTypeConfig(Url::class);
+    $url['handle'] = Embed::typeKey();
+    $field->setLinkTypes([$embed, $url]);
+    expect(Craft::$app->getFields()->saveField($field, false))->toBeTrue();
+    $field = Craft::$app->getFields()->getFieldByHandle($field->handle);
+    expect($field->getLinkTypeByHandle(Embed::typeKey()))->toBeInstanceOf(Embed::class);
+
+    $controller = refreshEmbedsRun($field, dryRun: true);
+
+    expect($controller->output)->toContain("Would refresh element {$entry->id},")->toContain('Would refresh: 1');
+});
