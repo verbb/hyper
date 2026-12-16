@@ -170,7 +170,7 @@ class CpInputContext
     private static function _walkSelections(ElementInterface $element, callable $visit): void
     {
         if ($element instanceof ElementLink) {
-            foreach ($element->getElements() as $selected) {
+            foreach ($element->getElements() ?: array_filter([self::_otherSiteSelection($element)]) as $selected) {
                 $visit($selected);
             }
         }
@@ -289,6 +289,34 @@ class CpInputContext
 
             self::_walkVizyNodeLinks($node->getContent(), $visit);
         }
+    }
+
+    /**
+     * Finds the copy on another site of a target that is missing on the link's own site. Propagation
+     * resolves the same ID on sibling sites, so a target that exists elsewhere is still a selection.
+     * Sites are preferred in a fixed order (the link's site, then the primary site) so stored and
+     * posted content resolve the same copy.
+     */
+    private static function _otherSiteSelection(ElementLink $link): ?ElementInterface
+    {
+        $elementType = $link::elementType();
+        $linkValue = $link->linkValue;
+        $targetId = (int)(is_array($linkValue) ? ($linkValue[0] ?? 0) : $linkValue);
+
+        if (!$targetId || !$elementType::isLocalized()) {
+            return null;
+        }
+
+        $sites = Craft::$app->getSites();
+        $siteId = $link->linkSiteId ?? $link->ownerSiteId ?? $sites->getCurrentSite()->id;
+
+        return $elementType::find()
+            ->id($targetId)
+            ->site('*')
+            ->unique()
+            ->preferSites([$siteId, $sites->getPrimarySite()->id])
+            ->status(null)
+            ->one();
     }
 
     /**

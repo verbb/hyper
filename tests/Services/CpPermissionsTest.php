@@ -842,6 +842,64 @@ it('propagates permitted selections without requiring access to sibling sites', 
     }
 })->with([false, true])->with([false, true]);
 
+it('checks selections that only exist on another site before propagating them', function() {
+    $f = $this->cpFixture;
+    $field = $f['field'];
+    $field->setLinkTypes([F::linkTypeConfig(new Url()), F::linkTypeConfig(\verbb\hyper\links\Entry::class)]);
+    expect(Craft::$app->fields->saveField($field))->toBeTrue();
+    $otherSite = $f['otherSite'];
+    // Sections enabled only on the other site, so their entries don't exist on the owner's site.
+    $otherSiteSection = function() use ($otherSite) {
+        $section = F::entrySection(allSites: true);
+        $section->setSiteSettings([$otherSite->id => $section->getSiteSettings()[$otherSite->id]]);
+        expect(Craft::$app->entries->saveSection($section))->toBeTrue();
+
+        return $section;
+    };
+    $privateSection = $otherSiteSection();
+    $viewableSection = $otherSiteSection();
+    $private = F::plainEntry($privateSection, 'Other-site private target', [], $otherSite);
+    $otherPrivate = F::plainEntry($privateSection, 'Other other-site private target', [], $otherSite);
+    $viewable = F::plainEntry($viewableSection, 'Other-site viewable target', [], $otherSite);
+    Craft::$app->set('userPermissions', new \craft\services\UserPermissions());
+    $user = $f['users']['editor'];
+    $permissions = Craft::$app->userPermissions->getPermissionsByUserId($user->id);
+    Craft::$app->userPermissions->saveUserPermissions($user->id, [
+        ...$permissions, 'editSite:' . $otherSite->uid, 'viewEntries:' . $viewableSection->uid, 'viewPeerEntries:' . $viewableSection->uid,
+    ]);
+    $user = User::find()->id($user->id)->status(null)->one();
+    $load = fn(int $siteId) => Entry::find()->id($f['owner']->id)->siteId($siteId)->status(null)->one();
+    $linked = fn(int $siteId) => $load($siteId)->getFieldValue($field->handle)->getLinks()[0]?->getElement(null)?->id;
+    $save = function(Entry $target, ?Entry $owner = null) use ($f, $field, $user, $load): bool {
+        $owner ??= $load($f['site']->id);
+        // No `linkSiteId`, so the link resolves on the owner's site, where the target is missing.
+        $owner->setFieldValue($field->handle, [F::entryLinkPayload($target)]);
+
+        return CpActionRequest::asUser($user, fn() => Craft::$app->elements->saveElement($owner, false));
+    };
+    $denied = 'User is not authorized to view a selected element.';
+
+    expect(CpActionRequest::asUser($user, fn() => Craft::$app->elements->canView($private)))->toBeFalse();
+    expect(CpActionRequest::asUser($user, fn() => Craft::$app->elements->canView($viewable)))->toBeTrue();
+
+    // Propagation would resolve the target on the other site, so it is checked there.
+    expect(fn() => $save($private))->toThrow(ForbiddenHttpException::class, $denied);
+    expect($save($viewable))->toBeTrue();
+    expect($linked($otherSite->id))->toBe($viewable->id);
+
+    // Content someone with broader access stored keeps saving, while a new hidden target is rejected.
+    $owner = $load($f['site']->id);
+    $owner->setFieldValue($field->handle, [F::entryLinkPayload($private)]);
+    expect(Craft::$app->elements->saveElement($owner))->toBeTrue();
+    expect($linked($otherSite->id))->toBe($private->id);
+
+    $owner = $load($f['site']->id);
+    $owner->slug = 'restricted-other-site-edit';
+    expect($save($private, $owner))->toBeTrue();
+    expect(fn() => $save($otherPrivate))->toThrow(ForbiddenHttpException::class, $denied);
+    expect($linked($otherSite->id))->toBe($private->id);
+});
+
 it('refreshes conditional link fields and tabs without replacing unchanged inputs', function() {
     $f = $this->cpFixture;
     $url = new Url();
