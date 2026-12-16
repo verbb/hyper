@@ -8,6 +8,7 @@ use craft\helpers\StringHelper;
 
 use craft\feedme\base\Field;
 use craft\feedme\base\FieldInterface;
+use craft\feedme\helpers\BaseHelper;
 use craft\feedme\helpers\DataHelper;
 
 use Cake\Utility\Hash;
@@ -195,6 +196,12 @@ class Hyper extends Field implements FieldInterface
 
                 if (!isset($result[$handle])) {
                     $result[$handle] = $info['default'] ?? '';
+                }
+
+                // New Window maps as a lightswitch, so parse values such as "false" or "no" the same
+                // way Feed Me's Lightswitch field does, rather than letting PHP cast them to true.
+                if ($handle === 'newWindow' && is_scalar($result[$handle]) && $result[$handle] !== '') {
+                    $result[$handle] = BaseHelper::parseBoolean($result[$handle]);
                 }
 
                 if ($handle == 'type') {

@@ -24,6 +24,7 @@
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.
 - Fixed migrating a Craft Link field with both SMS and URL turned on giving every SMS and URL link the same link type. Links already migrated keep the link type they were given.
 - Fixed Feed Me imports only filling in the first of several link settings mapped to the same feed node.
+- Fixed Feed Me imports turning on New Window for links whose feed value was `false`, `no` or `off`.
 - Fixed `like` and `not like` link collection filters treating accented capital and lowercase letters as different.
 - Fixed the Site link type settings only listing the sites already selected, so others couldn't be added.
 - Fixed Hyper not checking that editors can view newly linked elements inside Vizy blocks, or elements that only exist on another site.

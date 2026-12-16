@@ -236,3 +236,36 @@ it('keeps each link when Feed Me imports multiple links inside Matrix entries', 
     }
     expect($actual)->toBe($expected);
 });
+
+it('imports a mapped new window value as Feed Me parses a lightswitch', function(bool $multiple, mixed $value, bool $expected) {
+    $field = F::hyperField(['linkTypes' => [\verbb\hyper\links\Url::class], 'multipleLinks' => $multiple]);
+    $owner = F::plainEntry(F::entrySection($field), 'New window import');
+    $mapper = FeedMe::$plugin->fields->getRegisteredField(HyperField::class);
+    $mapper->field = $field;
+    $mapper->element = $owner;
+    $mapper->feed = ['id' => null, 'setEmptyValues' => true];
+    $mapper->fieldInfo = ['fields' => [
+        'type' => ['node' => 'usedefault', 'default' => 'url'],
+        'linkValue' => ['node' => 'links/url'],
+        'newWindow' => ['node' => 'links/newWindow'],
+    ]];
+    $mapper->feedData = ['links/0/url' => 'https://example.test/new-window', 'links/0/newWindow' => $value];
+
+    $owner->setFieldValue($field->handle, $mapper->parseField());
+    expect(Craft::$app->elements->saveElement($owner))->toBeTrue();
+    $link = Entry::find()->id($owner->id)->one()->getFieldValue($field->handle)->first();
+    expect($link->newWindow)->toBe($expected);
+    expect($link->getTarget())->toBe($expected ? '_blank' : null);
+})->with(['single' => false, 'multiple' => true])->with([
+    'string true' => ['true', true],
+    'string false' => ['false', false],
+    'string no' => ['no', false],
+    'string off' => ['off', false],
+    'string yes' => ['yes', true],
+    'string on' => ['on', true],
+    'string one' => ['1', true],
+    'string zero' => ['0', false],
+    'boolean true' => [true, true],
+    'boolean false' => [false, false],
+    'blank' => ['', false],
+]);
