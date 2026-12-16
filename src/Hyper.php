@@ -73,6 +73,8 @@ class Hyper extends Plugin
     public bool $hasCpSettings = true;
     public string $schemaVersion = '1.5.4';
 
+    private array $_sitesPrunedBeforeDelete = [];
+
 
     // Public Methods
     // =========================================================================
@@ -202,7 +204,16 @@ class Hyper extends Plugin
             ->onRemove(LinkTypeConfigs::PROJECT_CONFIG_PATH . '.{uid}', [$this->getLinkTypeConfigs(), 'handleDeletedConfig']);
 
         $projectConfig->onRemove(ProjectConfig::PATH_SITES . '.{uid}', function(ConfigEvent $event) {
-            Hyper::$plugin->getContent()->pruneDeletedSiteUid($event->tokenMatches[0]);
+            $siteUid = $event->tokenMatches[0];
+
+            // Deleting a site prunes it before the delete, so skip the same work when its project config is removed.
+            if (isset($this->_sitesPrunedBeforeDelete[$siteUid])) {
+                unset($this->_sitesPrunedBeforeDelete[$siteUid]);
+
+                return;
+            }
+
+            Hyper::$plugin->getContent()->pruneDeletedSiteUid($siteUid);
         });
     }
 
@@ -254,6 +265,8 @@ class Hyper extends Plugin
 
         Event::on(Sites::class, Sites::EVENT_BEFORE_DELETE_SITE, function(DeleteSiteEvent $event) {
             Hyper::$plugin->getContent()->pruneDeletedSite($event);
+
+            $this->_sitesPrunedBeforeDelete[$event->site->uid] = true;
         });
     }
 
