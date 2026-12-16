@@ -97,6 +97,7 @@ class MigrateCraftLinkContent extends PluginContentMigration
         }
 
         $link->handle = $configured->handle ?? $link->handle;
+        $querySuffix = null;
 
         if ($link instanceof ElementLink) {
             $parsed = $this->_parseCraftElementValue((string)$value);
@@ -116,6 +117,14 @@ class MigrateCraftLinkContent extends PluginContentMigration
             if (is_string($link->linkValue)) {
                 if ($link instanceof linkTypes\Email) {
                     $link->linkValue = preg_replace('/^mailto:/i', '', $link->linkValue);
+
+                    // Craft allows a query such as `?subject=` after the address, but Hyper validates the value as an
+                    // address alone. Move it to the URL suffix so the rendered href is unchanged. `?` and `#` are valid
+                    // in the local part, so only look after the `@`.
+                    if (preg_match('/^([^@]*@[^?#]*)([?#].*)$/s', $link->linkValue, $matches)) {
+                        $link->linkValue = $matches[1];
+                        $querySuffix = $matches[2];
+                    }
                 } elseif ($link instanceof linkTypes\Phone) {
                     $link->linkValue = preg_replace('/^tel:/i', '', $link->linkValue);
                 }
@@ -129,8 +138,9 @@ class MigrateCraftLinkContent extends PluginContentMigration
         $target = $oldSettings['target'] ?? null;
         $link->newWindow = $target === '_blank' || $target === true;
 
-        if (isset($oldSettings['urlSuffix'])) {
-            $link->urlSuffix = (string)$oldSettings['urlSuffix'];
+        // Craft appends its URL Suffix after the value, so it follows any query moved out of an email address.
+        if ($querySuffix !== null || isset($oldSettings['urlSuffix'])) {
+            $link->urlSuffix = $querySuffix . (string)($oldSettings['urlSuffix'] ?? '');
         }
 
         if (isset($oldSettings['title'])) {

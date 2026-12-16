@@ -23,6 +23,7 @@ it('migrates native link content stored as plain strings by Craft 5.3 and 5.4', 
         ['https://example.test/legacy', linkTypes\Url::class, 'https://example.test/legacy', 'https://example.test/legacy'],
         ["{entry:{$target->id}@{$target->siteId}:url}", linkTypes\Entry::class, [$target->id], $target->getUrl()],
         ['mailto:legacy@example.test', linkTypes\Email::class, 'legacy@example.test', 'mailto:legacy@example.test'],
+        ['mailto:legacy@example.test?subject=Hi', linkTypes\Email::class, 'legacy@example.test', 'mailto:legacy@example.test?subject=Hi'],
         ['tel:+61312345678', linkTypes\Phone::class, '+61312345678', 'tel:+61312345678'],
     ];
     $owners = [];

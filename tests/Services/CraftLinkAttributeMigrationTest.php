@@ -101,3 +101,40 @@ it('resolves still-native rows against previously saved field settings', functio
     [['url' => 'URL', 'oldRandom' => 'SMS'], ['sms' => 'oldRandom', 'url' => 'url']],
     [['third' => 'Other', 'url' => 'SMS', 'sms' => 'Text message'], ['sms' => 'sms', 'url' => 'url']],
 ]);
+
+it('moves native email query strings into the URL suffix so migrated links still save', function() {
+    $source = new craft\fields\Link([
+        'name' => 'Native email link', 'handle' => F::handle('nativeEmail'), 'types' => ['email'], 'advancedFields' => ['urlSuffix'],
+    ]);
+    expect(Craft::$app->fields->saveField($source))->toBeTrue();
+    $section = F::entrySectionWithField($source);
+    $cases = [
+        // Craft's Email type accepts a query after the address.
+        [['value' => 'mailto:query@example.test?subject=Hi'], 'query@example.test', '?subject=Hi'],
+        // Craft's own URL Suffix still follows the moved query.
+        [['value' => 'mailto:query@example.test?subject=Hi', 'urlSuffix' => '#top'], 'query@example.test', '?subject=Hi#top'],
+        // `?` is valid in the local part, so only a `?` after the domain starts the query.
+        [['value' => 'mailto:first?last@example.test?subject=Hi'], 'first?last@example.test', '?subject=Hi'],
+        [['value' => 'mailto:plain@example.test'], 'plain@example.test', null],
+    ];
+    $owners = [];
+    foreach ($cases as [$value, $linkValue, $urlSuffix]) {
+        $owner = F::plainEntry($section, 'Native email', [$source->handle => ['type' => 'email'] + $value]);
+        $owners[$owner->id] = [$owner->getFieldValue($source->handle)->getUrl(), $linkValue, $urlSuffix];
+    }
+    expect(Hyper::$plugin->createMigrator(MigrateCraftLinkField::class)->run()->ok)->toBeTrue();
+    expect(Hyper::$plugin->createMigrator(MigrateCraftLinkContent::class)->run()->ok)->toBeTrue();
+    // Migration steps and subsequent editing normally run in separate requests.
+    Craft::$app->set('fields', new \craft\services\Fields());
+    Craft::$app->set('entries', new \craft\services\Entries());
+    foreach ($owners as $id => [$url, $linkValue, $urlSuffix]) {
+        $owner = Entry::find()->id($id)->one();
+        $link = $owner->getFieldValue($source->handle)->first();
+        expect($link->linkValue)->toBe($linkValue);
+        expect($link->urlSuffix)->toBe($urlSuffix);
+        // The rendered href matches what Craft rendered before migration.
+        expect($link->getUrl())->toBe($url);
+        $owner->setFieldValue($source->handle, $owner->getFieldValue($source->handle));
+        expect(Craft::$app->elements->saveElement($owner))->toBeTrue(json_encode($owner->getErrors()));
+    }
+});

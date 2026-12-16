@@ -17,6 +17,7 @@
 - Fixed Category and User link pickers offering categories and users the editor can’t view, which then couldn’t be saved. Editors without the “View users” permission now only see themselves in User link pickers.
 - Fixed paste, **Bulk Add** and other link actions failing in Hyper fields on users and addresses for editors who can’t edit the primary site.
 - Fixed `hyper/migrate/entrify-categories` converting links to categories in groups that hadn’t been entrified, which left those links empty.
+- Fixed the Craft Link migration keeping a query such as `?subject=` in Email link addresses, which stopped those entries from saving. The query now moves to the link’s **URL Suffix**.
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.
 - Fixed migrating a Craft Link field with both SMS and URL turned on giving every SMS and URL link the same link type. Links already migrated keep the link type they were given.
 - Fixed Feed Me imports only filling in the first of several link settings mapped to the same feed node.
