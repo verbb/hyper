@@ -30,6 +30,7 @@ use craft\events\ConfigEvent;
 use craft\events\DefineFieldLayoutElementsEvent;
 use craft\events\DefineFieldLayoutFieldsEvent;
 use craft\events\DeleteSiteEvent;
+use craft\events\ElementEvent;
 use craft\events\ModelEvent;
 use craft\events\PopulateElementEvent;
 use craft\events\PopulateElementsEvent;
@@ -211,6 +212,11 @@ class Hyper extends Plugin
         Event::on(Drafts::class, Drafts::EVENT_AFTER_APPLY_DRAFT, [$this->getLinkRelations(), 'handleAfterApplyDraft']);
         Event::on(Elements::class, Elements::EVENT_AFTER_MERGE_CANONICAL_CHANGES, [DraftConflicts::class, 'merged']);
         Event::on(Elements::class, Elements::EVENT_AFTER_MERGE_ELEMENTS, [$this->getContent(), 'handleAfterMergeElements']);
+
+        // Vizy blocks aren't saved as elements, so Hyper fields inside them are checked when their owner saves.
+        Event::on(Elements::class, Elements::EVENT_BEFORE_SAVE_ELEMENT, function(ElementEvent $event) {
+            CpInputContext::assertVisibleVizySelections($event->element);
+        });
 
         // Hijack requests to `actions/matrix/create-entry` to handle non-saved-element owners.
         Event::on(Controller::class, Controller::EVENT_BEFORE_ACTION, function(ActionEvent $event) {

@@ -126,6 +126,30 @@ class CpInputContext
         };
     }
 
+    /**
+     * Rejects selections the current user can't view in Hyper fields inside the element's Vizy blocks.
+     * Vizy blocks aren't saved as elements, so those fields never get their own save check and are
+     * checked when their owner saves. Selections the owner already stores in the same field are kept.
+     */
+    public static function assertVisibleVizySelections(ElementInterface $owner): void
+    {
+        // Vizy saves a synthetic block element for each of its blocks, which its owner's walk covers.
+        if (!class_exists(\verbb\vizy\fields\VizyField::class) || $owner instanceof \verbb\vizy\elements\Block || $owner->propagating || $owner->getIsRevision() || !self::isEditorRequest()) {
+            return;
+        }
+
+        $keys = null;
+
+        self::_walkVizyLinks($owner, static function(HyperField $field, ElementInterface $link) use (&$keys, $owner): void {
+            self::assertVisibleSelections($link, static function(ElementInterface $selected) use (&$keys, $field, $owner): bool {
+                $keys ??= self::_storedVizySelectionKeys($owner);
+                $key = self::_selectionKey($selected);
+
+                return $key !== null && isset($keys[$field->id . ':' . $key]);
+            });
+        });
+    }
+
     public static function validate(string $token, int $fieldId, int $siteId, ?int $ownerId): array
     {
         $raw = Craft::$app->getSecurity()->validateData($token);
@@ -222,16 +246,62 @@ class CpInputContext
         }
     }
 
-    private static function _storedSelectionKeys(HyperField $field, ElementInterface $owner): array
+    /**
+     * Calls `$visit` with each link in Hyper fields inside the element's Vizy blocks, including Vizy
+     * fields nested in those blocks. Native relation fields in the blocks are left alone, as they are
+     * at the top level.
+     */
+    private static function _walkVizyLinks(ElementInterface $element, callable $visit): void
+    {
+        foreach ($element->getFieldLayout()?->getCustomFields() ?? [] as $field) {
+            if ($field instanceof \verbb\vizy\fields\VizyField) {
+                $nodes = $element->getFieldValue($field->handle);
+
+                if ($nodes instanceof \verbb\vizy\models\NodeCollection) {
+                    self::_walkVizyNodeLinks($nodes->getNodes(), $visit);
+                }
+            }
+        }
+    }
+
+    private static function _walkVizyNodeLinks(array $nodes, callable $visit): void
+    {
+        foreach ($nodes as $node) {
+            if ($node instanceof \verbb\vizy\nodes\VizyBlock) {
+                foreach ($node->getFieldLayout()?->getCustomFields() ?? [] as $field) {
+                    if ($field instanceof HyperField) {
+                        $links = $node->getFieldValue($field->handle);
+
+                        if ($links instanceof LinkCollectionInterface) {
+                            foreach ($links->getLinks() as $link) {
+                                $visit($field, $link);
+                            }
+                        }
+                    } elseif ($field instanceof \verbb\vizy\fields\VizyField) {
+                        $nested = $node->getFieldValue($field->handle);
+
+                        if ($nested instanceof \verbb\vizy\models\NodeCollection) {
+                            self::_walkVizyNodeLinks($nested->getNodes(), $visit);
+                        }
+                    }
+                }
+            }
+
+            self::_walkVizyNodeLinks($node->getContent(), $visit);
+        }
+    }
+
+    /**
+     * Only content already in the database counts, re-read by ID so posted values can't add to it:
+     * the owner itself, the canonical element of a draft, and the element Craft is duplicating
+     * (which is also the draft when one is applied).
+     */
+    private static function _storedElements(ElementInterface $owner): array
     {
         if ($owner instanceof LinkInterface) {
             return [];
         }
 
-        // Only content already in the database counts, re-read by ID so posted values can't add to it:
-        // the owner itself, the canonical element of a draft, and the element Craft is duplicating
-        // (which is also the draft when one is applied). Keys include the site, so re-siting a
-        // stored target is still a new selection.
         $sources = [];
 
         if ($owner->id) {
@@ -246,13 +316,27 @@ class CpInputContext
             $sources[] = [$owner->duplicateOf::class, $owner->duplicateOf->id, $owner->duplicateOf->siteId];
         }
 
-        $keys = [];
+        $elements = [];
 
         foreach ($sources as [$class, $id, $siteId]) {
             $stored = Craft::$app->getElements()->getElementById($id, $class, $siteId);
 
+            if ($stored) {
+                $elements[] = $stored;
+            }
+        }
+
+        return $elements;
+    }
+
+    private static function _storedSelectionKeys(HyperField $field, ElementInterface $owner): array
+    {
+        // Keys include the site, so re-siting a stored target is still a new selection.
+        $keys = [];
+
+        foreach (self::_storedElements($owner) as $stored) {
             // Match by ID, since a changed entry type can reuse the handle for a different field.
-            if (!$stored || $stored->getFieldLayout()?->getFieldByHandle($field->handle)?->id !== $field->id) {
+            if ($stored->getFieldLayout()?->getFieldByHandle($field->handle)?->id !== $field->id) {
                 continue;
             }
 
@@ -271,6 +355,27 @@ class CpInputContext
                     }
                 });
             }
+        }
+
+        return $keys;
+    }
+
+    private static function _storedVizySelectionKeys(ElementInterface $owner): array
+    {
+        // Hyper fields inside Vizy blocks aren't in the stored element's own layout, so its Vizy content
+        // is walked instead. Keys include the Hyper field's ID, as the top-level baseline matches by field.
+        $keys = [];
+
+        foreach (self::_storedElements($owner) as $stored) {
+            self::_walkVizyLinks($stored, static function(HyperField $field, ElementInterface $link) use (&$keys): void {
+                self::_walkSelections($link, static function(ElementInterface $selected) use (&$keys, $field): void {
+                    $key = self::_selectionKey($selected);
+
+                    if ($key !== null) {
+                        $keys[$field->id . ':' . $key] = true;
+                    }
+                });
+            });
         }
 
         return $keys;

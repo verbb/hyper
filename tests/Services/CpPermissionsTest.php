@@ -561,6 +561,98 @@ it('keeps stored selections in nested Matrix entries while rejecting new ones', 
     expect($child->getFieldValue($handle)->getLinks()[0]->getElement(null)?->id)->toBe($private->id);
 });
 
+function cpVizyFixture(\craft\models\Section $section): array
+{
+    if (!Craft::$app->plugins->isPluginInstalled('vizy')) {
+        Craft::$app->plugins->installPlugin('vizy');
+    }
+    // Vizy blocks keep only the field values their generated behavior declares, so emulate the
+    // behavior Craft generates on a real install, where fields exist before the request starts.
+    $handle = 'hyperVizyPermissionLinks';
+    $field = Craft::$app->fields->getFieldByHandle($handle) ?? F::hyperField(['handle' => $handle]);
+    $declare = function(craft\events\DefineBehaviorsEvent $event) {
+        $event->behaviors['customFields'] = new class extends craft\behaviors\CustomFieldBehavior {
+            public mixed $hyperVizyPermissionLinks = null;
+        };
+    };
+    Event::on(verbb\vizy\elements\Block::class, craft\base\Model::EVENT_DEFINE_BEHAVIORS, $declare);
+    $layout = new craft\models\FieldLayout(['type' => verbb\vizy\elements\Block::class]);
+    $layout->setTabs([new craft\models\FieldLayoutTab(['layout' => $layout, 'name' => 'Content', 'elements' => [
+        new CustomField($field, ['uid' => StringHelper::UUID()]),
+    ]])]);
+    expect(Craft::$app->fields->saveLayout($layout))->toBeTrue();
+    $blockTypeId = StringHelper::UUID();
+    $vizyField = new verbb\vizy\fields\VizyField([
+        'name' => 'Vizy permissions', 'handle' => F::handle('hyperTestVizy'),
+        'fieldData' => [['id' => StringHelper::UUID(), 'blockTypes' => [[
+            'id' => $blockTypeId, 'name' => 'Links', 'handle' => 'links', 'enabled' => true,
+            'icon' => ['label' => 'Link', 'value' => 'link'],
+            'layoutUid' => $layout->uid, 'layoutConfig' => $layout->getConfig(),
+        ]]]],
+    ]);
+    expect(Craft::$app->fields->saveField($vizyField))->toBeTrue();
+    F::attachFieldToSection($section, $vizyField);
+    $blockId = StringHelper::UUID();
+
+    return [
+        'field' => $field,
+        'vizyField' => $vizyField,
+        'nodes' => fn(Entry $target) => [['type' => 'vizyBlock', 'attrs' => ['id' => $blockId, 'enabled' => true, 'values' => [
+            'type' => $blockTypeId, 'content' => ['fields' => [$handle => [F::entryLinkPayload($target)]]],
+        ]]]],
+        'restore' => fn() => Event::off(verbb\vizy\elements\Block::class, craft\base\Model::EVENT_DEFINE_BEHAVIORS, $declare),
+    ];
+}
+
+it('checks selections in Hyper fields inside Vizy blocks while keeping stored ones', function() {
+    $f = $this->cpFixture;
+    $v = cpVizyFixture($f['owner']->getSection());
+    $user = $f['users']['editor'];
+    $private = $f['otherOwner'];
+    $otherPrivate = F::plainEntry($private->getSection(), 'Other private owner');
+    $load = fn(int $id) => Entry::find()->id($id)->siteId($f['site']->id)->drafts(null)->provisionalDrafts(null)->status(null)->one();
+    $linked = fn(int $id) => $load($id)->getFieldValue($v['vizyField']->handle)->getNodes()[0]
+        ->getFieldValue($v['field']->handle)->getLinks()[0]->getElement(null)?->id;
+    $save = function(Entry $target, ?Entry $owner = null) use ($f, $v, $user, $load): bool {
+        $owner ??= $load($f['owner']->id);
+        $owner->setFieldValue($v['vizyField']->handle, ($v['nodes'])($target));
+
+        return CpActionRequest::asUser($user, fn() => Craft::$app->elements->saveElement($owner, false));
+    };
+    $denied = 'User is not authorized to view a selected element.';
+
+    try {
+        expect(CpActionRequest::asUser($user, fn() => Craft::$app->elements->canView($private)))->toBeFalse();
+
+        // Hyper fields inside Vizy blocks are checked like top-level ones.
+        expect(fn() => $save($private))->toThrow(ForbiddenHttpException::class, $denied);
+        expect($save($f['owner']))->toBeTrue();
+        expect($linked($f['owner']->id))->toBe($f['owner']->id);
+
+        // Someone with broader access links an entry the editor can't view.
+        $owner = $load($f['owner']->id);
+        $owner->setFieldValue($v['vizyField']->handle, ($v['nodes'])($private));
+        expect(Craft::$app->elements->saveElement($owner))->toBeTrue();
+        expect($linked($f['owner']->id))->toBe($private->id);
+
+        // The editor re-posts the stored link with an unrelated edit, directly and through a provisional draft.
+        $owner = $load($f['owner']->id);
+        $owner->slug = 'restricted-vizy-edit';
+        expect($save($private, $owner))->toBeTrue();
+        expect($load($f['owner']->id)->slug)->toBe('restricted-vizy-edit');
+
+        $draft = CpActionRequest::asUser($user, fn() => Craft::$app->drafts->createDraft($load($f['owner']->id), $user->id, provisional: true));
+        expect($save($private, $draft))->toBeTrue();
+
+        // Swapping in another unviewable target is still a new selection.
+        expect(fn() => $save($otherPrivate, $load($draft->id)))->toThrow(ForbiddenHttpException::class, $denied);
+        expect(fn() => $save($otherPrivate))->toThrow(ForbiddenHttpException::class, $denied);
+        expect($linked($f['owner']->id))->toBe($private->id);
+    } finally {
+        ($v['restore'])();
+    }
+});
+
 function cpStoredSelectionFixture(array $f): array
 {
     $related = F::entriesField();
