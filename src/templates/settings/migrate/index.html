@@ -6,6 +6,10 @@
 {% set selectedTab = 'migrate-' ~ sourceId %}
 {% set fullPageForm = output is not defined %}
 
+{# Content must be migrated on every environment, including those without admin changes. #}
+{% set requireAdminChanges = false %}
+{% set allowAdminChanges = craft.app.config.general.allowAdminChanges %}
+
 {% block actionButton %}{% endblock %}
 
 {% block blockContent %}
@@ -68,11 +72,15 @@
             {{ 'Once your fields have been migrated, the field content stored on elements must also be converted. Run this in your local development environment first to verify everything migrates correctly. You can then deploy your field changes and run this step as many times as needed in other environments. Because content is stored per environment, you must run this step in each environment.' | t('hyper') | md }}
         {% endif %}
 
+        {# Field and legacy steps change field settings, which belong to environments that allow admin changes. #}
+        {% set stepDisabled = step.id != 'content' and not allowAdminChanges %}
+
         <button
             type="submit"
-            class="btn submit formsubmit"
+            class="btn submit formsubmit{{ stepDisabled ? ' disabled' }}"
             data-action="hyper/migrate/run"
             data-params="{{ { stepId: step.id } | json_encode }}"
+            {%- if stepDisabled %} disabled{% endif %}
         >
             {{ step.label }}
         </button>

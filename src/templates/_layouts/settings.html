@@ -1,6 +1,7 @@
 {% extends 'verbb-base/_layouts/settings' %}
 
-{% requireAdmin %}
+{# Pages that work without admin changes, like content migration, set `requireAdminChanges` to false. #}
+{% requireAdmin requireAdminChanges ?? true %}
 
 {% do view.registerAssetBundle('verbb\\hyper\\web\\assets\\cp\\HyperCpAsset') -%}
 

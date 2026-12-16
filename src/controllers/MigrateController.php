@@ -35,6 +35,7 @@ class MigrateController extends Controller
     public function actionIndex(string $sourceId): Response
     {
         $this->requireAdmin(false);
+
         Plugin::registerAsset('field/src/js/plugin-kit-register.ts');
 
         $source = $this->_requireSource($sourceId, requireReady: false);
@@ -59,6 +60,7 @@ class MigrateController extends Controller
     {
         $this->requirePostRequest();
         $this->requireAdmin(false);
+
         App::maxPowerCaptain();
 
         $sourceId = $sourceId ?? (string)$this->request->getRequiredBodyParam('sourceId');
@@ -70,6 +72,12 @@ class MigrateController extends Controller
 
         if (!$migrationClass) {
             throw new NotFoundHttpException('Migration step not found.');
+        }
+
+        // Field and legacy steps change field settings, which belong to environments that allow admin changes.
+        // Content steps only convert element content, which is stored per environment.
+        if ($stepId !== 'content') {
+            $this->requireAdmin();
         }
 
         $createBackup = (bool)$this->request->getBodyParam('createBackup', Hyper::$plugin->getSettings()->backupOnMigrate);
