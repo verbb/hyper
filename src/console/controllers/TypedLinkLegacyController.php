@@ -64,6 +64,9 @@ class TypedLinkLegacyController extends Controller
         }
 
         if (isset($settings['allowedLinkNames'])) {
+            // Typed Link 1.x enabled only the listed types, so start from none. Fields without `allowedLinkNames` are
+            // already in the current format and keep their own `enableAllLinkTypes` value.
+            $settings['enableAllLinkTypes'] = false;
             $allowedLinkNames = $settings['allowedLinkNames'];
 
             if (!is_array($allowedLinkNames)) {
