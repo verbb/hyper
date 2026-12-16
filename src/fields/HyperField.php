@@ -1688,6 +1688,12 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             // Relation fields on the layout resolve site from the Link element.
             $linkType->siteId = $ownerSiteId;
 
+            // New links prefill the URL default, matching `Links::createDefaultContentLink()`. The input
+            // template only shows the stored value, so saved links without a URL stay blank.
+            if ($linkType instanceof linkTypes\Url && $linkType->defaultLinkValue !== null && $linkType->defaultLinkValue !== '') {
+                $linkType->linkValue = $linkType->defaultLinkValue;
+            }
+
             // Disregard the namespace of parent fields, or even using `fields`. This keeps our field data separate to Craft
             $view->setNamespace('hyperData[__HYPER_BLOCK_' . $placeholderKey . '__]');
 

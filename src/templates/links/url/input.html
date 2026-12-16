@@ -1,7 +1,8 @@
 {% import '_includes/forms' as forms %}
 
-{% set linkValue = link.linkValue ?? link.defaultLinkValue %}
+{# The Default Link Value is seeded onto new links server-side, so a saved link without a URL stays blank. #}
 {% set isFixed = link.fixedLinkValue and link.defaultLinkValue %}
+{% set linkValue = link.linkValue ?? (isFixed ? link.defaultLinkValue : null) %}
 
 {{ forms.text({
     name: 'linkValue',
