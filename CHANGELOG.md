@@ -13,6 +13,7 @@
 - Improved the performance of content migrations when Vizy is installed.
 - Improved the performance of `hyper/content/refresh-embeds` on sites with many Hyper values and few or no Embed links.
 - Queue jobs run by Craft’s automatic web-based queue runner now only load linked elements once a link is read, which reduces memory use for jobs that don’t output links. Links read later in a job now reflect changes the job made to their destinations, as they already did for jobs run from the console or control panel.
+- Improved the performance of replacing an asset (“Replace it”) on sites with many entries, by only rewriting content that links to the replaced asset.
 
 ### Fixed
 

@@ -92,3 +92,66 @@ it('applies a draft that edited a merged element’s link without reporting a co
     expect($link->linkText)->toBe('New text')
         ->and($link->getElement()?->id)->toBe($prevailing->id);
 });
+
+it('points links in legacy string-stored values at the prevailing element, compact or pretty-printed', function() {
+    $field = F::hyperField(['multipleLinks' => true]);
+    $section = F::entrySection($field);
+    $merged = F::plainEntry($section, 'Merged target');
+    $prevailing = F::plainEntry($section, 'Prevailing target');
+    $owners = [];
+
+    // Values written by older versions or import scripts can be a JSON string, including pretty-printed
+    // JSON, where a list item sits after an escaped newline and indentation.
+    foreach (['compact' => 0, 'pretty' => JSON_PRETTY_PRINT] as $label => $flags) {
+        $owner = F::plainEntry($section, "Legacy $label owner");
+        $uid = $owner->getFieldLayout()->getFieldByHandle($field->handle)->layoutElement->uid;
+        $value = json_encode([['linkTypeHandle' => EntryLink::typeKey(), 'linkValue' => [$merged->id]]], $flags);
+        Craft::$app->getDb()->createCommand()->update('{{%elements_sites}}', [
+            'content' => new yii\db\JsonExpression([$uid => $value]),
+        ], ['elementId' => $owner->id])->execute();
+        $owners[$label] = [$owner, $uid];
+    }
+
+    expect(Craft::$app->getElements()->mergeElements($merged, $prevailing))->toBeTrue();
+
+    foreach ($owners as [$owner, $uid]) {
+        $content = Json::decode((string)(new Query())->select('content')->from('{{%elements_sites}}')->where(['elementId' => $owner->id])->scalar());
+        $value = Json::decodeIfJson($content[$uid]);
+        expect(array_column($value, 'linkValue'))->toBe([[$prevailing->id]]);
+    }
+});
+
+it('merges elements when a large content row holds the merged element’s digits', function() {
+    $field = F::hyperField(['multipleLinks' => true]);
+    $section = F::entrySection($field);
+    $merged = F::plainEntry($section, 'Merged target');
+    $prevailing = F::plainEntry($section, 'Prevailing target');
+    $owner = F::plainEntry($section, 'Merge owner', [$field->handle => [F::entryLinkPayload($merged)]]);
+
+    // A long JSON document stored as a string (as Vizy stores pages) that contains the merged ID's digits
+    // but no link to it. MySQL stops a regular expression on rows this size (`regexp_time_limit`).
+    $large = F::plainEntry($section, 'Large row');
+    $rows = [];
+
+    for ($i = 0; $i < 12000; $i++) {
+        $rows[] = ['type' => 'paragraph', 'text' => "Block $i"];
+    }
+
+    $rows[] = ['type' => 'paragraph', 'text' => 'ref' . $merged->id . 'x'];
+    $content = Json::decode((string)(new Query())->select('content')->from('{{%elements_sites}}')->where(['elementId' => $large->id])->scalar()) ?: [];
+    $content['document'] = Json::encode($rows);
+    expect(strlen($content['document']))->toBeGreaterThan(400000);
+    Craft::$app->getDb()->createCommand()->update('{{%elements_sites}}', [
+        'content' => new yii\db\JsonExpression($content),
+    ], ['elementId' => $large->id])->execute();
+
+    try {
+        expect(Craft::$app->getElements()->mergeElements($merged, $prevailing))->toBeTrue();
+
+        $link = Entry::find()->id($owner->id)->status(null)->one()->getFieldValue($field->handle)->getLinks()[0];
+        expect($link->getElement()?->id)->toBe($prevailing->id);
+    } finally {
+        // Later tests sort entry queries that select content, and a row this size exceeds MySQL's sort buffer.
+        Craft::$app->getElements()->deleteElement($large, true);
+    }
+});

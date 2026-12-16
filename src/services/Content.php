@@ -39,6 +39,7 @@ use craft\helpers\ElementHelper;
 use craft\helpers\Json;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
 
+use yii\db\Exception as DbException;
 use yii\db\Expression;
 
 use RuntimeException;
@@ -274,13 +275,31 @@ class Content extends Component
         // One scan finds every content row that could link to the merged element, so each field's own scan,
         // including values nested in Matrix, Neo, Vizy and other links, only reads those rows.
         $db = Craft::$app->getDb();
-        $elementIds = (new Query())
+        $isPgsql = $db->getDriverName() === 'pgsql';
+        $content = 'CAST([[content]] AS ' . ($isPgsql ? 'TEXT' : 'CHAR') . ')';
+        $query = (new Query())
             ->select(['elementId'])
             ->distinct()
             ->from(Table::ELEMENTS_SITES)
             ->where(['not', ['content' => null]])
-            ->andWhere(['like', new Expression('CAST([[content]] AS ' . ($db->getDriverName() === 'pgsql' ? 'TEXT' : 'CHAR') . ')'), (string)$mergedId])
-            ->column();
+            ->andWhere(['like', new Expression($content), (string)$mergedId]);
+
+        // The substring match alone also finds the ID's digits inside UIDs, dates and longer numbers,
+        // and every such row then goes through each field's rewrite. Narrow it to the ID as a JSON
+        // array item or value (number or string, with any escaping, escaped whitespace and leading
+        // zeros), which covers every shape the rewrite below changes. The cheap LIKE still runs first.
+        $space = '([[:space:]]|\\\\+[nrt])*';
+        $idToken = '(\\[|,|:)' . $space . '(\\\\*")?0*' . $mergedId . '(\\\\*")?' . $space . '(\\]|,|\\})';
+
+        try {
+            // MySQL stops a regular expression on a very large row (`regexp_time_limit`), so fall back to
+            // the substring match alone if the narrowed scan fails.
+            $elementIds = $db->transaction(fn(): array => (clone $query)
+                ->andWhere(new Expression($content . ($isPgsql ? ' ~ ' : ' REGEXP ') . ':idToken', [':idToken' => $idToken]))
+                ->column());
+        } catch (DbException) {
+            $elementIds = $query->column();
+        }
 
         foreach (array_chunk(array_map('intval', $elementIds), 500) as $chunk) {
             // Drafts are rewritten too, so rebase their conflict baselines on the rewritten canonical content.
