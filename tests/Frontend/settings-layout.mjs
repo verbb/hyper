@@ -261,7 +261,125 @@ try {
         [`[linkTypes][${namespacedAdd.handle}][handle]`]: namespacedAdd.handle,
     });
 
-    console.log(JSON.stringify({ok: true, scenarios: ['pristine layout chrome', 'immediate layout save', 'type-switch flush without duplicate writes', 'field layout error retry', 'removal during pending request', 'native designer disposal', 'ten settings remounts', 'removal during queued footer preserves pristine layout', 'namespaced new link type keeps its own row']}));
+    // Craft's own handle generator rewrites a visible handle from its label when the form is
+    // submitted. Two new instances with the same label must still post their own handles.
+    const cpMap = JSON.parse(fs.readFileSync(path.join(craftPath, 'src/web/assets/cp/dist/cp.js.map'), 'utf8'));
+    const craftSource = (file) => {
+        const index = cpMap.sources.findIndex(name => name.endsWith(`/${file}`));
+        assert(index >= 0, `Locate the installed Craft ${file} rather than substituting a test implementation.`);
+        return cpMap.sourcesContent[index];
+    };
+    const handlePage = await browser.newPage();
+    await handlePage.route('http://localhost/**', route => route.fulfill({contentType: 'text/html', body: '<!DOCTYPE html><html><head><style>.hidden{display:none}</style></head><body></body></html>'}));
+    await handlePage.goto('http://localhost/settings');
+    for (const script of ['jquery/dist/jquery.js', 'velocity/dist/velocity.js', 'garnish/dist/garnish.js']) {
+        await handlePage.addScriptTag({path: path.join(craftPath, 'src/web/assets', script)});
+    }
+    await handlePage.evaluate(() => {
+        window.Craft = {
+            t: (_category, message) => message,
+            asciiString: value => value,
+            filterArray: values => values.filter(Boolean),
+            selectFullValue() {},
+            initUiElements() {},
+            appendBodyHtml() {},
+            cp: {displayError(message) { throw new Error(message); }},
+            sendActionRequest: async () => ({data: {html: '<input data-config-input value="layout">'}}),
+        };
+    });
+    for (const file of ['BaseInputGenerator.js', 'HandleGenerator.js']) {
+        await handlePage.addScriptTag({content: craftSource(file)});
+    }
+    await handlePage.addScriptTag({content: bundle.outputFiles[0].text});
+    await handlePage.evaluate(() => {
+        const ns = 'types[verbb-hyper-fields-HyperField]';
+        const form = document.createElement('form');
+        form.id = 'settings-form';
+        form.addEventListener('submit', event => event.preventDefault());
+        const root = document.createElement('div');
+        root.dataset.hyperSettingsConfig = JSON.stringify({
+            fieldId: 1,
+            namespacedName: `${ns}[__PREFIX__]`,
+            registeredLinkTypes: [{value: 'entry', label: 'Entry'}],
+            linkTypeTemplates: [{
+                type: 'entry',
+                displayName: 'Entry',
+                htmlTemplate: `<input name="${ns}[linkTypes][__LINK_TYPE__][label]" value="New Entry" data-label-field><input name="${ns}[linkTypes][__LINK_TYPE__][handle]" id="hyper-handle-__LINK_TYPE__" data-handle-field>`,
+                layoutConfig: 'template layout',
+            }],
+        });
+        root.innerHTML = `<button type="button" data-hyper-settings-add-trigger>New type</button><div data-hyper-settings-add-list><ul data-hyper-settings-add-options></ul></div>
+            <div data-hyper-settings-sidebar><div data-hyper-settings-item data-link-type-handle="entry">
+                <input type="hidden" name="${ns}[linkTypes][entry][sortOrder]" value="0" data-hyper-settings-sort-order>
+                <span data-hyper-settings-label>Entry</span>
+            </div></div>
+            <div data-hyper-settings-pane><div data-hyper-settings-link-pane data-link-type-handle="entry">
+                <input name="${ns}[linkTypes][entry][label]" value="Entry" data-label-field>
+                <input name="${ns}[linkTypes][entry][handle]" value="entry" data-handle-field readonly>
+            </div></div>`;
+        form.append(root);
+        document.body.append(form);
+        window.handleSettings = new LayoutTest.HyperSettings(root);
+        handleSettings.init();
+    });
+    const posted = () => handlePage.evaluate(() => {
+        // Craft's generators update their handle on the form's submit event, before it posts.
+        const form = document.querySelector('#settings-form');
+        form.requestSubmit();
+        return [...new FormData(form).entries()]
+            .filter(([name]) => name.endsWith('[handle]'))
+            .map(([name, value]) => [name.replace(/^.*\[linkTypes\]\[([^\]]+)\]\[handle\]$/, '$1'), value]);
+    });
+    const label = (handle) => handlePage.locator(`[data-hyper-settings-link-pane][data-link-type-handle="${handle}"] [data-label-field]`);
+    const addEntry = async () => {
+        await handlePage.locator('[data-hyper-settings-add-type="entry"]').click();
+        await handlePage.waitForTimeout(20);
+    };
+
+    // Two default labels: the selected second row keeps the handle the builder shows.
+    await addEntry();
+    await addEntry();
+    assert.deepEqual(await posted(), [['entry', 'entry'], ['newEntry', 'newEntry'], ['newEntry1', 'newEntry1']]);
+
+    // Two rows given the same label: the second is de-duplicated and stays that way on submit.
+    await handlePage.locator('[data-hyper-settings-item][data-link-type-handle="newEntry"]').click();
+    await label('newEntry').fill('News Entry');
+    await handlePage.waitForTimeout(20);
+    await handlePage.locator('[data-hyper-settings-item][data-link-type-handle="newEntry1"]').click();
+    await label('newEntry1').fill('News Entry');
+    await handlePage.waitForTimeout(20);
+    assert.deepEqual(await posted(), [['entry', 'entry'], ['newsEntry', 'newsEntry'], ['newsEntry1', 'newsEntry1']]);
+
+    // The label still drives a generated handle after it was de-duplicated, and a label that
+    // matches a saved link type's handle doesn't post a duplicate of it either.
+    await label('newsEntry1').fill('Article');
+    await handlePage.waitForTimeout(20);
+    assert.deepEqual(await posted(), [['entry', 'entry'], ['newsEntry', 'newsEntry'], ['article', 'article']]);
+    await label('article').fill('Entry');
+    await handlePage.waitForTimeout(20);
+    assert.deepEqual(await posted(), [['entry', 'entry'], ['newsEntry', 'newsEntry'], ['entry1', 'entry1']]);
+
+    // A handle typed to duplicate another row, saved with Craft's save shortcut. `Craft.submitForm()`
+    // triggers a jQuery submit and nothing blurs the handle input, so `change` never runs.
+    await handlePage.locator('[data-hyper-settings-item][data-link-type-handle="entry1"]').click();
+    // Selecting the row blurs the label, which re-applies its handle on the next tick.
+    await handlePage.waitForTimeout(50);
+    await handlePage.locator('[data-hyper-settings-link-pane][data-link-type-handle="entry1"] [data-handle-field]').fill('newsEntry');
+    await handlePage.waitForTimeout(20);
+    const shortcutPosted = await handlePage.evaluate(() => {
+        const form = document.querySelector('#settings-form');
+        $(form).one('submit', (event) => event.preventDefault());
+        $(form).trigger('submit');
+
+        return [...new FormData(form).entries()]
+            .filter(([name]) => name.endsWith('[handle]'))
+            .map(([name, value]) => [name.replace(/^.*\[linkTypes\]\[([^\]]+)\]\[handle\]$/, '$1'), value]);
+    });
+    assert.deepEqual(shortcutPosted, [['entry', 'entry'], ['newsEntry', 'newsEntry'], ['newsEntry1', 'newsEntry1']]);
+    await handlePage.evaluate(() => handleSettings.destroy());
+    await handlePage.close();
+
+    console.log(JSON.stringify({ok: true, scenarios: ['pristine layout chrome', 'immediate layout save', 'type-switch flush without duplicate writes', 'field layout error retry', 'removal during pending request', 'native designer disposal', 'ten settings remounts', 'removal during queued footer preserves pristine layout', 'namespaced new link type keeps its own row', 'same-label link types post their own handles', 'typed duplicate handle resolved on shortcut save']}));
 } finally {
     await browser.close();
 }

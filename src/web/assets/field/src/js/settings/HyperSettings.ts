@@ -709,6 +709,16 @@ export class HyperSettings {
         handleField.addEventListener('input', () => applyHandle(false), { signal: this.events.signal });
         handleField.addEventListener('change', () => applyHandle(true), { signal: this.events.signal });
 
+        // Craft's save shortcut submits through jQuery without blurring the handle input, so
+        // `change` never runs. Resolve a typed duplicate before the form posts, as blur would.
+        const form = pane.closest('form');
+
+        if (form) {
+            const onSubmit = (): void => applyHandle(true);
+            $(form).on('submit', onSubmit);
+            this.events.signal.addEventListener('abort', () => $(form).off('submit', onSubmit));
+        }
+
         labelField.addEventListener('input', () => {
             const option = defaultOption();
 
@@ -733,6 +743,18 @@ export class HyperSettings {
         if (handleField.dataset.generateHandle === '1') {
             const handle = pane.dataset.linkTypeHandle;
             const generator = new Craft.HandleGenerator(labelField, handleField);
+
+            // Craft's generator also rewrites the handle from the label when the form is submitted,
+            // undoing the de-duplication in addLinkType() and applyHandle(), so two rows with the
+            // same label would post the same handle. Generate one that's unique among the other rows.
+            const generateTargetValue = generator.generateTargetValue?.bind(generator);
+
+            if (generateTargetValue) {
+                generator.generateTargetValue = (label: string): string => findUniqueHandle(
+                    generateTargetValue(label),
+                    [...this.linkTypeHandles(pane.dataset.linkTypeHandle)],
+                );
+            }
 
             if (handle) {
                 this.handleGenerators.set(handle, generator);

@@ -102,6 +102,7 @@ interface CraftGlobal {
         settings?: Record<string, unknown>,
     ) => {
         updateTarget(): void;
+        generateTargetValue?(sourceValue: string): string;
         destroy(): void;
     };
     Hyper: CraftHyperNamespace;
