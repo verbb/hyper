@@ -386,7 +386,11 @@ class LinkRelations extends Component
 
                 try {
                     foreach ($query->all() as $element) {
-                        $this->_hydratedElements[$this->_elementCacheKey($element->id, $element->siteId)] = $element;
+                        // Non-localized types such as users come back on the primary site whatever site
+                        // was asked for. Links read the cache by the site their row names, so file each
+                        // element under the requested site.
+                        $cacheSiteId = $siteId !== '' ? (int)$siteId : $element->siteId;
+                        $this->_hydratedElements[$this->_elementCacheKey($element->id, $cacheSiteId)] = $element;
                     }
                 } finally {
                     $this->_loadingTargets = $loadingTargets;
@@ -441,8 +445,14 @@ class LinkRelations extends Component
                 'fieldId' => $hyperField->id,
                 'targetType' => $targetType,
                 'targetId' => $targetElement->getCanonicalId(),
-                'targetSiteId' => $targetElement->siteId,
             ]);
+
+        // A non-localized target such as a user only exists on the primary site, but links saved
+        // without a link site record each owner's site as the target site. Only match the target
+        // site for localized targets, so owners on every site are found.
+        if ($targetElement::isLocalized()) {
+            $ownerPairs->andWhere(['targetSiteId' => $targetElement->siteId]);
+        }
 
         // Configure applies keys in order. Keeping `siteId` ahead of `site` preserves the
         // existing precedence, where `site` wins over a `siteId` criterion.

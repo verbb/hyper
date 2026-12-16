@@ -18,6 +18,7 @@
 - Fixed element link pickers opening on the control panel’s site instead of the site being edited in a slideout, which saved links to the wrong site’s content.
 - Fixed Category and User link pickers offering categories and users the editor can’t view, which then couldn’t be saved. Editors without the “View users” permission now only see themselves in User link pickers.
 - Fixed paste, **Bulk Add** and other link actions failing in Hyper fields on users and addresses for editors who can’t edit the primary site.
+- Fixed `craft.hyper.getRelatedElements()` leaving out owners on other sites for User links saved without a link site, such as from Feed Me imports, and those links loading their user with a separate query each.
 - Fixed Site links saved with their site UID in an array, and Embed links with non-string metadata, causing an error when the field was saved or output.
 - Fixed `getEmbedImage()` and the GraphQL `embedImage` field returning null for Embed links saved by Hyper 1 or 2 that haven’t been refreshed.
 - Fixed `hyper/migrate/entrify-categories` converting links to categories in groups that hadn’t been entrified, which left those links empty.
