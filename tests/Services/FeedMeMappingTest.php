@@ -1,11 +1,25 @@
 <?php
 
+use benf\neo\elements\Block as NeoBlock;
+use benf\neo\Field as NeoField;
+use benf\neo\helpers\Memoize as NeoMemoize;
+use benf\neo\models\BlockType as NeoBlockType;
 use craft\elements\Entry;
+use craft\events\ElementEvent;
 use craft\fieldlayoutelements\CustomField;
+use craft\fields\Matrix;
 use craft\fields\PlainText;
 use craft\fields\Table;
+use craft\feedme\models\FeedModel;
 use craft\feedme\Plugin as FeedMe;
+use craft\feedme\services\Process as FeedMeProcess;
+use craft\models\FieldLayout;
+use craft\models\FieldLayoutTab;
+use craft\services\Elements;
 use Tests\Support\Fixtures\HyperFixtureFactory as F;
+use Tests\Support\Performance\QueryProfiler;
+use verbb\hyper\integrations\feedme\fields\Hyper as FeedMeHyperField;
+use yii\base\Event;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\links\Entry as EntryLink;
 use verbb\hyper\records\LinkRelation;
@@ -269,3 +283,169 @@ it('imports a mapped new window value as Feed Me parses a lightswitch', function
     'boolean false' => [false, false],
     'blank' => ['', false],
 ]);
+/**
+ * Runs rows through Feed Me's own processing, as its import job does, and returns
+ * how many owners and revisions it saved along with the queries it ran.
+ */
+function feedMeHyperImport(FeedModel $feed, array $rows, int $sectionId): array
+{
+    $process = FeedMe::$plugin->getProcess();
+    $data = array_map(fn(array $row) => Cake\Utility\Hash::flatten($row, '/'), $rows);
+    $saves = 0;
+    $revisions = 0;
+    $countSaves = function(ElementEvent $event) use (&$saves, &$revisions, $sectionId) {
+        if ($event->element instanceof Entry && (int)$event->element->sectionId === $sectionId) {
+            $event->element->getIsRevision() ? $revisions++ : $saves++;
+        }
+    };
+
+    Event::on(Elements::class, Elements::EVENT_BEFORE_SAVE_ELEMENT, $countSaves);
+
+    try {
+        $profile = QueryProfiler::profile(function() use ($process, $feed, $data) {
+            $process->beforeProcessFeed($feed, $data);
+            $settings = $process->getFeedSettings($feed, $data);
+            $processed = [];
+
+            foreach ($data as $i => $row) {
+                $process->processFeed($i, $settings, $processed, $row);
+            }
+
+            return $processed;
+        });
+    } finally {
+        Event::off(Elements::class, Elements::EVENT_BEFORE_SAVE_ELEMENT, $countSaves);
+    }
+
+    return ['saves' => $saves, 'revisions' => $revisions, 'queries' => $profile['queries']];
+}
+
+function feedMeHyperFeed(\craft\models\Section $section, array $fieldMapping): FeedModel
+{
+    $entryType = $section->getEntryTypes()[0];
+
+    return new FeedModel([
+        'name' => 'Hyper re-import',
+        'feedType' => 'json',
+        'elementType' => Entry::class,
+        'elementGroup' => [Entry::class => ['section' => $section->id, 'entryType' => $entryType->id]],
+        'siteId' => Craft::$app->getSites()->getPrimarySite()->id,
+        'duplicateHandle' => ['add', 'update'],
+        'fieldMapping' => ['slug' => ['attribute' => true, 'node' => 'slug'], ...$fieldMapping],
+        'fieldUnique' => ['slug' => 1],
+        'setEmptyValues' => false,
+        'backup' => false,
+    ]);
+}
+
+it('skips unchanged Hyper values when Feed Me imports the same rows again', function(string $scenario) {
+    $rows = [];
+    $targets = [];
+
+    if ($scenario === 'entry links') {
+        $targetSection = F::entrySection();
+        $targets = [F::plainEntry($targetSection, 'First target'), F::plainEntry($targetSection, 'Second target')];
+    }
+
+    foreach (range(0, 4) as $i) {
+        $links = $scenario === 'entry links'
+            ? array_map(fn($target) => ['id' => (string)$target->id], $targets)
+            : [['url' => "https://example.test/$i/a", 'text' => "Row $i A"], ['url' => "https://example.test/$i/b", 'text' => "Row $i B"]];
+        $rows[] = in_array($scenario, ['matrix', 'neo'], true)
+            ? ['slug' => "feed-row-$i", 'blocks' => [['links' => $links], ['links' => array_reverse($links)]]]
+            : ['slug' => "feed-row-$i", 'links' => $scenario === 'single url' ? $links[0] : $links];
+    }
+
+    $linkMapping = $scenario === 'entry links'
+        ? ['type' => ['node' => 'usedefault', 'default' => 'entry'], 'linkValue' => ['node' => 'links/id']]
+        : ['type' => ['node' => 'usedefault', 'default' => 'url'], 'linkValue' => ['node' => 'links/url'], 'linkText' => ['node' => 'links/text']];
+
+    if ($scenario === 'matrix') {
+        $hyper = F::hyperField(['multipleLinks' => true, 'linkTypes' => [\verbb\hyper\links\Url::class]]);
+        $fixture = F::matrixFieldWithHyper($hyper);
+        $section = F::entrySectionWithField($fixture['matrix']);
+        $mapping = [$fixture['matrix']->handle => ['field' => Matrix::class, 'blocks' => [$fixture['blockEntryType']->handle => ['fields' => [
+            $hyper->handle => ['field' => HyperField::class, 'fields' => array_map(fn($info) => isset($info['node']) && $info['node'] !== 'usedefault' ? ['node' => 'blocks/' . $info['node']] : $info, $linkMapping)],
+        ]]]]];
+    } elseif ($scenario === 'neo') {
+        $hyper = F::hyperField(['multipleLinks' => true, 'linkTypes' => [\verbb\hyper\links\Url::class]]);
+        $layout = new FieldLayout(['type' => NeoBlock::class]);
+        $layout->setTabs([new FieldLayoutTab(['name' => 'Content', 'layout' => $layout, 'elements' => [new CustomField($hyper)]])]);
+        $blockType = new NeoBlockType(['name' => 'Links', 'handle' => F::handle('links'), 'sortOrder' => 1]);
+        $blockType->setFieldLayout($layout);
+        $neo = new NeoField(['name' => 'Blocks', 'handle' => F::handle('blocks')]);
+        $neo->setBlockTypes([$blockType]);
+        expect(Craft::$app->getFields()->saveField($neo))->toBeTrue();
+        unset(NeoMemoize::$blockTypesByFieldId[$neo->id]);
+        $section = F::entrySectionWithField(Craft::$app->getFields()->getFieldById($neo->id));
+        $mapping = [$neo->handle => ['field' => NeoField::class, 'level' => ['node' => 'blocks/level'], 'blocks' => [$blockType->handle => ['fields' => [
+            $hyper->handle => ['field' => HyperField::class, 'fields' => array_map(fn($info) => isset($info['node']) && $info['node'] !== 'usedefault' ? ['node' => 'blocks/' . $info['node']] : $info, $linkMapping)],
+        ]]]]];
+    } else {
+        $hyper = F::hyperField(['multipleLinks' => $scenario !== 'single url', 'linkTypes' => [\verbb\hyper\links\Url::class, \verbb\hyper\links\Entry::class]]);
+        $section = F::entrySection($hyper);
+        $mapping = [$hyper->handle => ['field' => HyperField::class, 'fields' => $linkMapping]];
+    }
+
+    $feed = feedMeHyperFeed($section, $mapping);
+    $first = feedMeHyperImport($feed, $rows, $section->id);
+    expect($first['saves'])->toBe(count($rows));
+    // Nested entry and block IDs are part of the serialized value, so this also catches recreated blocks.
+    $snapshot = fn() => array_map(fn($owner) => [
+        $owner->dateUpdated->format('c'),
+        $owner->getFieldLayout()->getFieldByHandle(array_key_first($mapping))->serializeValue($owner->getFieldValue(array_key_first($mapping)), $owner),
+    ], Entry::find()->sectionId($section->id)->status(null)->orderBy('id')->all());
+    $before = $snapshot();
+    expect($before)->toHaveCount(count($rows));
+
+    $second = feedMeHyperImport($feed, $rows, $section->id);
+    expect($second['saves'])->toBe(0, "Unchanged re-import saved {$second['saves']} owners and {$second['revisions']} revisions with {$second['queries']} queries")
+        ->and($second['revisions'])->toBe(0)
+        // Matching each row and comparing its content takes a handful of queries, far fewer than a save.
+        ->and($second['queries'])->toBeLessThan(count($rows) * 10);
+
+    expect($snapshot())->toBe($before);
+
+    // A changed link must still be imported.
+    $rows[0] = $scenario === 'entry links'
+        ? [...$rows[0], 'links' => [['id' => (string)$targets[1]->id]]]
+        : (in_array($scenario, ['matrix', 'neo'], true)
+            ? [...$rows[0], 'blocks' => [['links' => [['url' => 'https://example.test/changed', 'text' => 'Changed']]]]]
+            : [...$rows[0], 'links' => ['url' => 'https://example.test/changed', 'text' => 'Changed']]);
+    expect(feedMeHyperImport($feed, $rows, $section->id)['saves'])->toBe(1);
+})->with(['single url', 'multiple urls', 'entry links', 'matrix', 'neo']);
+
+it('saves a re-imported Hyper value that only differs as a number', function(string $type, string $attribute, string $from, string $to) {
+    $hyper = F::hyperField(['linkTypes' => [\verbb\hyper\links\Url::class, \verbb\hyper\links\Phone::class]]);
+    $section = F::entrySection($hyper);
+    $feed = feedMeHyperFeed($section, [$hyper->handle => ['field' => HyperField::class, 'fields' => [
+        'type' => ['node' => 'usedefault', 'default' => $type],
+        'linkValue' => ['node' => 'links/value'],
+        'linkText' => ['node' => 'links/text'],
+    ]]]);
+    $row = ['slug' => 'numeric-row', 'links' => ['value' => $type === 'tel' ? '412345678' : 'https://example.test/numeric', 'text' => 'Text']];
+    $row['links'][$attribute] = $from;
+
+    expect(feedMeHyperImport($feed, [$row], $section->id)['saves'])->toBe(1)
+        ->and(feedMeHyperImport($feed, [$row], $section->id)['saves'])->toBe(0);
+
+    // Feed Me's own comparison treats these as equal, so Hyper must not report them as unchanged.
+    $row['links'][$attribute] = $to;
+    expect(feedMeHyperImport($feed, [$row], $section->id)['saves'])->toBe(1);
+    $link = Entry::find()->slug('numeric-row')->sectionId($section->id)->one()->getFieldValue($hyper->handle)->first();
+    expect($attribute === 'value' ? $link->linkValue : $link->linkText)->toBe($to);
+})->with([
+    'phone leading zero' => ['tel', 'value', '412345678', '0412345678'],
+    'text 1 to 01' => ['url', 'text', '1', '01'],
+    'text 5 to 5.0' => ['url', 'text', '5', '5.0'],
+    'text 100 to 1e2' => ['url', 'text', '100', '1e2'],
+]);
+
+it('only compares Hyper values when Feed Me provides the compare event', function() {
+    // Feed Me added the event in 6.9.0. Older releases must not break plugin initialization.
+    $legacyProcess = get_class(new class() extends \yii\base\Component {});
+    FeedMeHyperField::registerContentComparison($legacyProcess);
+
+    expect(Event::hasHandlers($legacyProcess, FeedMeProcess::EVENT_COMPARE_CONTENT))->toBeFalse()
+        ->and(Event::hasHandlers(FeedMeProcess::class, FeedMeProcess::EVENT_COMPARE_CONTENT))->toBeTrue();
+});

@@ -246,6 +246,8 @@ class Hyper extends Plugin
             Event::on(FeedMeFields::class, FeedMeFields::EVENT_REGISTER_FEED_ME_FIELDS, function(RegisterFeedMeFieldsEvent $event) {
                 $event->fields[] = FeedMeHyperField::class;
             });
+
+            FeedMeHyperField::registerContentComparison();
         }
 
         Event::on(Sites::class, Sites::EVENT_BEFORE_DELETE_SITE, function(DeleteSiteEvent $event) {

@@ -4,17 +4,174 @@ namespace verbb\hyper\integrations\feedme\fields;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\links as linkTypes;
 
+use craft\base\ElementInterface;
+use craft\base\FieldInterface as CraftFieldInterface;
+use craft\fields\Matrix;
 use craft\helpers\StringHelper;
+
+use Throwable;
+
+use yii\base\Event;
 
 use craft\feedme\base\Field;
 use craft\feedme\base\FieldInterface;
+use craft\feedme\events\CompareContentEvent;
 use craft\feedme\helpers\BaseHelper;
 use craft\feedme\helpers\DataHelper;
+use craft\feedme\services\Process;
 
 use Cake\Utility\Hash;
 
 class Hyper extends Field implements FieldInterface
 {
+    // Static Methods
+    // =========================================================================
+
+    public static function registerContentComparison(string $processClass = Process::class): void
+    {
+        // Feed Me added this event in 6.9.0, and earlier 6.x releases are still supported. Without it,
+        // Feed Me saves every matched row, as before.
+        if (!defined($processClass . '::EVENT_COMPARE_CONTENT')) {
+            return;
+        }
+
+        Event::on($processClass, constant($processClass . '::EVENT_COMPARE_CONTENT'), function(CompareContentEvent $event) {
+            self::prepareContentForComparison($event);
+        });
+    }
+
+    /**
+     * Feed Me skips a row when its parsed content matches the element's serialized field values. Parsed
+     * Hyper values use import keys and carry no link uids, so they never matched and every unchanged row
+     * was saved again. Serialize the parsed value through the field and ignore link uids on both sides.
+     * Hyper fields inside Matrix or Neo are compared under the outer field's handle, so walk those too.
+     *
+     * Feed Me compares top-level values loosely, where "1" equals "01", so decide strictly here. Only hand
+     * Feed Me a matching pair when the values really are the same, and otherwise leave the originals,
+     * which never match, so the row is saved.
+     */
+    public static function prepareContentForComparison(CompareContentEvent $event): void
+    {
+        $field = $event->element->getFieldLayout()?->getFieldByHandle($event->handle);
+
+        // Leave attributes to Feed Me's own comparison.
+        if (!$field) {
+            return;
+        }
+
+        try {
+            // Leave fields without nested layouts to Feed Me too. Matrix, Neo and Vizy fields are compared
+            // here even when they hold no Hyper field, which gives the same result as Feed Me's comparison.
+            // A third-party getBlockTypes() can differ from Neo's, so look the layouts up inside the try.
+            if (!$field instanceof HyperField && !self::_getNestedFieldLayouts($field)) {
+                return;
+            }
+
+            $existingValue = self::_prepareValueForComparison($field, $event->existingValue, false);
+            $newValue = self::_prepareValueForComparison($field, $event->newValue, true, $event->element);
+        } catch (Throwable) {
+            // Leave the values as they were, so Feed Me saves the row as it would have anyway.
+            return;
+        }
+
+        if (!is_array($existingValue) || !is_array($newValue) || !self::_valuesMatch(array_values($existingValue), array_values($newValue))) {
+            return;
+        }
+
+        $event->existingValue = $existingValue;
+        $event->newValue = $existingValue;
+    }
+
+    private static function _prepareValueForComparison(CraftFieldInterface $field, mixed $value, bool $isParsed, ?ElementInterface $element = null): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        if ($field instanceof HyperField) {
+            if ($isParsed) {
+                $value = $field->serializeValue($field->normalizeValue($value, $element), $element);
+            }
+
+            // Saved links keep their uid, but parsed links mint a new one each time.
+            foreach ($value as $key => $link) {
+                if (is_array($link)) {
+                    unset($value[$key]['uid']);
+                }
+            }
+
+            return $value;
+        }
+
+        $layouts = self::_getNestedFieldLayouts($field);
+
+        if (!$layouts) {
+            return $value;
+        }
+
+        // Matrix and Neo values are keyed by entry or block, each with its type handle and field values.
+        foreach ($value as $key => $block) {
+            $layout = $layouts[$block['type'] ?? null] ?? null;
+
+            if (!$layout || !is_array($block['fields'] ?? null)) {
+                continue;
+            }
+
+            foreach ($block['fields'] as $handle => $nestedValue) {
+                $nestedField = $layout->getFieldByHandle($handle);
+
+                if ($nestedField) {
+                    $value[$key]['fields'][$handle] = self::_prepareValueForComparison($nestedField, $nestedValue, $isParsed);
+                }
+            }
+        }
+
+        return $value;
+    }
+
+    private static function _valuesMatch(mixed $first, mixed $second): bool
+    {
+        if (!is_array($first) || !is_array($second)) {
+            return $first === $second;
+        }
+
+        // Match Feed Me's own nested comparison, which ignores empty values and key order.
+        $isSet = static fn(mixed $value): bool => $value !== null && $value !== '' && $value !== [];
+        $first = array_filter($first, $isSet);
+        $second = array_filter($second, $isSet);
+
+        if (count($first) !== count($second) || array_diff_key($first, $second)) {
+            return false;
+        }
+
+        foreach ($first as $key => $value) {
+            if (!self::_valuesMatch($value, $second[$key])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function _getNestedFieldLayouts(CraftFieldInterface $field): array
+    {
+        // Neo is optional, so recognise its field by its block types rather than its class.
+        $types = match (true) {
+            $field instanceof Matrix => $field->getEntryTypes(),
+            method_exists($field, 'getBlockTypes') => $field->getBlockTypes(),
+            default => [],
+        };
+
+        $layouts = [];
+
+        foreach ($types as $type) {
+            $layouts[$type->handle] = $type->getFieldLayout();
+        }
+
+        return $layouts;
+    }
+
+
     // Properties
     // =========================================================================
 
