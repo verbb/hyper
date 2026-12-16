@@ -2,6 +2,6 @@
 
 {{ forms.select({
     name: 'linkValue',
-    value: link.linkValue,
+    value: link.getLinkSite().uid ?? null,
     options: link.getSiteOptions(),
 }) }}

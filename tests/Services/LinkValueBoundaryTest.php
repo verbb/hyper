@@ -41,3 +41,59 @@ it('preserves a zero label for URL element embed site and passive links', functi
         expect($field->getPreviewHtml($field->normalizeValue([$link]), $target))->toBe('0');
     }
 });
+
+it('resolves a Site link value saved in the element-select list shape', function() {
+    $site = Craft::$app->sites->primarySite;
+    $field = F::hyperFieldWithLinkTypes([F::linkTypeConfig(\verbb\hyper\links\Site::class)]);
+    // setFieldValue(), the CP's JSON input and GraphQL mutations all accept this shape.
+    $owner = F::entryWithLinks(F::entrySection($field), [
+        ['linkTypeHandle' => 'site', 'linkValue' => [$site->uid]],
+        ['linkTypeHandle' => 'site', 'linkValue' => ['uid' => $site->uid]],
+    ]);
+    $links = \craft\elements\Entry::find()->id($owner->id)->siteId($owner->siteId)->one()->getFieldValue($field->handle);
+
+    expect(count($links))->toBe(1);
+    expect($links->getUrl())->toBe($site->getBaseUrl());
+    expect($links->first()->getText())->toBe($site->name);
+    expect((string)$links->first()->getLink())->toContain($site->getBaseUrl());
+    expect($links->getLinks()[1]->getLinkSite())->toBeNull();
+    expect($links->getLinks()[1]->isEmpty())->toBeTrue();
+    expect($field->getSearchKeywords($links, $owner))->toBeString();
+
+    // The editor's select shows the saved site, so re-saving the entry stores its plain UID.
+    $view = Craft::$app->getView();
+    $mode = $view->getTemplateMode();
+    $view->setTemplateMode(craft\web\View::TEMPLATE_MODE_CP);
+
+    try {
+        $html = $view->renderTemplate('hyper/links/site/input', ['link' => $links->first()]);
+    } finally {
+        $view->setTemplateMode($mode);
+    }
+
+    expect($html)->toMatch('/<option value="' . preg_quote($site->uid, '/') . '" selected/');
+});
+
+it('ignores non-string Embed metadata instead of failing to validate or render', function(mixed $url) {
+    $field = F::hyperFieldWithLinkTypes([F::linkTypeConfig(Embed::class)]);
+    $link = Hyper::$plugin->links->createLinkFromSerialized($field, [
+        'linkTypeHandle' => 'embed',
+        'linkValue' => ['url' => $url, 'title' => ['Title'], 'description' => ['Description']],
+    ]);
+    $expectedUrl = is_string($url) ? $url : null;
+    // The same link without the malformed metadata.
+    $control = Hyper::$plugin->links->createLinkFromSerialized($field, [
+        'linkTypeHandle' => 'embed',
+        'linkValue' => ['url' => $expectedUrl],
+    ]);
+
+    expect($link->validate())->toBeTrue();
+    expect($link->getLinkUrl())->toBe($expectedUrl);
+    expect($link->getText())->toBe($control->getText());
+    expect($link->getTitle())->toBeNull();
+    expect($link->isEmpty())->toBe($expectedUrl === null);
+    expect((string)$link->getLink())->toBe((string)$control->getLink());
+})->with([
+    'string URL' => 'https://example.test/video',
+    'list URL' => [['https://example.test/video']],
+]);

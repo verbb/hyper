@@ -253,7 +253,7 @@ class Embed extends Link
         $rules = parent::defineRules();
 
         $rules[] = [['linkValue'], function($attribute) {
-            $url = trim($this->$attribute['url'] ?? '');
+            $url = trim($this->getLinkUrl() ?? '');
 
             if ($url && !$this->isEmbedUrlAllowed($url)) {
                 $this->addError($attribute, Craft::t('hyper', 'URL domain not allowed.'));
@@ -266,7 +266,7 @@ class Embed extends Link
         $rules[] = [['linkValue'], function($attribute) {
             $linkValue = $this->$attribute;
             $fetchError = is_array($linkValue) ? ($linkValue['error'] ?? null) : null;
-            $url = is_array($linkValue) ? trim($linkValue['url'] ?? '') : '';
+            $url = trim($this->getLinkUrl() ?? '');
 
             if ($fetchError && !$url) {
                 $this->addError($attribute, $fetchError);
@@ -307,7 +307,7 @@ class Embed extends Link
 
     public function getLinkUrl(): ?string
     {
-        return $this->linkValue['url'] ?? null;
+        return $this->_metadataString('url');
     }
 
     public function getLinkText(): ?string
@@ -317,7 +317,7 @@ class Embed extends Link
             return $text;
         }
 
-        return $this->linkValue['title'] ?? null;
+        return $this->_metadataString('title');
     }
 
     public function getLinkTitle(): ?string
@@ -328,7 +328,7 @@ class Embed extends Link
                 return $this->linkTitle;
             }
 
-            return $this->linkValue['description'] ?? null;
+            return $this->_metadataString('description');
         }
 
         return null;
@@ -464,6 +464,17 @@ class Embed extends Link
         }
 
         return $data;
+    }
+
+    /**
+     * Returns a stored metadata value only when it's a string. Hand-edited or imported values can hold
+     * arrays, which would otherwise fail the typed getters on every render.
+     */
+    private function _metadataString(string $key): ?string
+    {
+        $value = is_array($this->linkValue) ? ($this->linkValue[$key] ?? null) : null;
+
+        return is_string($value) ? $value : null;
     }
 
     private function _safeEmbedData(array $data): array

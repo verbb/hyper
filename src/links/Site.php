@@ -107,12 +107,14 @@ class Site extends Link
 
     public function getLinkSite(): ?SiteModel
     {
-        if (!$this->linkValue) {
+        $uid = $this->_linkSiteUid();
+
+        if ($uid === null) {
             return null;
         }
 
         try {
-            return Craft::$app->getSites()->getSiteByUid($this->linkValue);
+            return Craft::$app->getSites()->getSiteByUid($uid);
         } catch (SiteNotFoundException) {
             // Retain the saved reference while its destination is unavailable.
             return null;
@@ -132,5 +134,21 @@ class Site extends Link
         }];
 
         return $rules;
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    private function _linkSiteUid(): ?string
+    {
+        $uid = $this->linkValue;
+
+        // Element-select style payloads wrap the UID in a list, as `Link::getLinkUrl()` also allows.
+        if (is_array($uid) && array_is_list($uid)) {
+            $uid = $uid[0] ?? null;
+        }
+
+        return is_string($uid) && $uid !== '' ? $uid : null;
     }
 }
