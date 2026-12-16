@@ -21,6 +21,7 @@
 - Fixed paste, **Bulk Add** and other link actions failing in Hyper fields on users and addresses for editors who can’t edit the primary site.
 - Fixed element links in a shared Hyper field, such as one set to **Not translatable**, keeping the original site’s destination on the entry’s other sites when the entry was created in a single save, such as from PHP, an import or a GraphQL mutation, until the field was next edited.
 - Fixed saving entries with many element links slowing down on multisite installs, as each link was looked up separately for every other site.
+- Fixed links to expired, pending or site-disabled entries looking up their destination again on every read on the front end, even with eager loading.
 - Fixed changing an entry’s type leaving it in `craft.hyper.getRelatedElements()` results for Hyper fields its new type doesn’t have.
 - Fixed `hyper/content/sync-relations` not removing the relations of entries whose layout no longer has the field, which kept them in `craft.hyper.getRelatedElements()` results.
 - Fixed `craft.hyper.getRelatedElements()` leaving out owners on other sites for User links saved without a link site, such as from Feed Me imports, and those links loading their user with a separate query each.

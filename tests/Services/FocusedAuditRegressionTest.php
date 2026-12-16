@@ -1,6 +1,8 @@
 <?php
 
+use craft\base\Element;
 use craft\db\Query;
+use craft\elements\db\ElementQueryInterface;
 use craft\elements\Entry;
 use craft\fields\PlainText;
 use Tests\Support\Fixtures\HyperFixtureFactory as F;
@@ -41,6 +43,74 @@ it('keeps cached entry publication status consistent with uncached resolution', 
 })->with([
     ['pending', false], ['expired', false], ['disabled', false], ['site-disabled', false], ['live', true],
 ]);
+
+it('keeps destinations a custom link type allows through modifyElementQuery() when the request primed them', function(string $status) {
+    $section = F::entrySection();
+    $target = F::plainEntry($section, 'Widened target');
+    $target->postDate = new DateTime($status === 'pending' ? '+1 day' : '-2 days');
+    $target->expiryDate = $status === 'expired' ? new DateTime('-1 day') : null;
+    $target->enabled = $status !== 'disabled';
+    expect(Craft::$app->elements->saveElement($target))->toBeTrue();
+
+    // A custom Entry link type that also resolves disabled and scheduled entries.
+    $widened = new class extends EntryLink {
+        public function modifyElementQuery(ElementQueryInterface $query, mixed $status = Element::STATUS_ENABLED): void
+        {
+            $query->status(null);
+        }
+    };
+
+    foreach ([false, true] as $primed) {
+        $relations = Hyper::$plugin->linkRelations;
+        $relations->resetRequestState();
+        $link = clone $widened;
+        $link->linkValue = [$target->id];
+        $link->ownerSiteId = $target->siteId;
+
+        if ($primed) {
+            // As a front-end request's batch, or `with(['field.linkedElements'])`, loads it.
+            $relations->primeElementsForRelationRows([['targetId' => $target->id, 'targetSiteId' => $target->siteId, 'targetType' => Entry::class]]);
+            expect($relations->getPrimedElement($target->id, $target->siteId)?->id)->toBe($target->id);
+        }
+
+        // Read twice, as a template checking `.url` and then `.first()` does.
+        $link->getElement();
+        expect($link->getElement()?->id)->toBe($target->id, $primed ? 'primed' : 'per link');
+    }
+})->with(['disabled', 'pending', 'expired']);
+
+it('keeps links to the entry being previewed when its status would hide it', function(string $status) {
+    $section = F::entrySection();
+    $target = F::plainEntry($section, 'Previewed target');
+    $target->postDate = new DateTime($status === 'pending' ? '+1 day' : '-2 days');
+    $target->expiryDate = $status === 'expired' ? new DateTime('-1 day') : null;
+    $target->enabled = $status !== 'disabled';
+    expect(Craft::$app->elements->saveElement($target))->toBeTrue();
+
+    $elements = Craft::$app->getElements();
+
+    try {
+        // Craft's preview registers the previewed entry as a placeholder, which passes any status filter.
+        $elements->setPlaceholderElement($target);
+
+        foreach ([false, true] as $primed) {
+            $relations = Hyper::$plugin->linkRelations;
+            $relations->resetRequestState();
+            $link = new EntryLink();
+            $link->linkValue = [$target->id];
+            $link->ownerSiteId = $target->siteId;
+
+            if ($primed) {
+                $relations->primeElementsForRelationRows([['targetId' => $target->id, 'targetSiteId' => $target->siteId, 'targetType' => Entry::class]]);
+            }
+
+            expect($link->getElement()?->id)->toBe($target->id, $primed ? 'primed' : 'per link');
+        }
+    } finally {
+        // Craft has no public way to clear placeholders, so reset them for later tests.
+        (new ReflectionProperty($elements, '_placeholderElements'))->setValue($elements, null);
+    }
+})->with(['disabled', 'pending', 'expired']);
 
 it('uses the owner site for cached links regardless of earlier mixed-site queries', function() {
     [$primary, $secondary] = F::ensureSites(2);

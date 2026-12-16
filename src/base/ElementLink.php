@@ -5,6 +5,7 @@ use verbb\hyper\Hyper;
 use verbb\hyper\elements\conditions\ElementLinkCondition;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\fieldlayoutelements\LinkField;
+use verbb\hyper\links\Entry as EntryLink;
 use verbb\hyper\models\LinkInstance;
 
 use Craft;
@@ -19,6 +20,8 @@ use craft\elements\db\ElementQueryInterface;
 use craft\helpers\Cp;
 use craft\helpers\ElementHelper;
 use craft\helpers\StringHelper;
+
+use ReflectionMethod;
 
 abstract class ElementLink extends Link implements ElementLinkInterface
 {
@@ -83,6 +86,7 @@ abstract class ElementLink extends Link implements ElementLinkInterface
     private ?ElementInterface $_element = null;
     private ?string $_unresolvedKey = null;
     private array|null|ElementConditionInterface $_selectionCondition = null;
+    private static array $_hyperElementQueries = [];
 
 
     // Public Methods
@@ -414,10 +418,28 @@ abstract class ElementLink extends Link implements ElementLinkInterface
             return null;
         }
 
-        if ($element = $this->_getPrimedElement($status)) {
-            $elements->collectCacheInfoForElement($element);
+        if ($element = $this->_getPrimedElement()) {
+            if ($this->_matchesElementStatus($element, $status)) {
+                $elements->collectCacheInfoForElement($element);
 
-            return $this->_element = $element;
+                return $this->_element = $element;
+            }
+
+            // The batch loads destinations for this site without a status filter, so a copy that
+            // fails the status check is unavailable here, such as an expired, pending or disabled
+            // entry. Querying for it again can't find it. Collections are cloned on every template
+            // read, and the primed copy answers those reads too. Only the default status is answered
+            // this way, because an explicit status can be worded differently by getStatus(). An element
+            // being previewed passes Craft's status filter whatever its status, so it keeps the full lookup.
+            if (
+                $status === Element::STATUS_ENABLED
+                && $this->_usesHyperElementQuery()
+                && !$elements->getPlaceholderElement($targetId, (int)$element->siteId)
+            ) {
+                $this->_unresolvedKey = $unresolvedKey;
+
+                return null;
+            }
         }
 
         $element = Hyper::$plugin->getMultisiteLinks()->resolveElement(
@@ -594,6 +616,28 @@ abstract class ElementLink extends Link implements ElementLinkInterface
     // Private Methods
     // =========================================================================
 
+    /**
+     * Whether this link type finds its destination with Hyper's own query and status rules. A custom
+     * type can change them, such as to allow disabled entries in modifyElementQuery(), and find a
+     * destination the status check rejects, so it keeps the full lookup.
+     */
+    private function _usesHyperElementQuery(): bool
+    {
+        if (!isset(self::$_hyperElementQueries[static::class])) {
+            self::$_hyperElementQueries[static::class] = true;
+
+            foreach (['modifyElementQuery', 'normalizeElementStatus'] as $method) {
+                $declaringClass = (new ReflectionMethod($this, $method))->getDeclaringClass()->getName();
+
+                if (!in_array($declaringClass, [self::class, EntryLink::class], true)) {
+                    self::$_hyperElementQueries[static::class] = false;
+                }
+            }
+        }
+
+        return self::$_hyperElementQueries[static::class];
+    }
+
     private function _getLinkTargetId(): ?int
     {
         $linkValue = $this->linkValue;
@@ -605,7 +649,7 @@ abstract class ElementLink extends Link implements ElementLinkInterface
         return (int)$linkValue ?: null;
     }
 
-    private function _getPrimedElement(mixed $status = Element::STATUS_ENABLED): ?ElementInterface
+    private function _getPrimedElement(): ?ElementInterface
     {
         $targetId = $this->_getLinkTargetId();
 
@@ -620,9 +664,8 @@ abstract class ElementLink extends Link implements ElementLinkInterface
         // Craft's eager loader populates nested owners without the query batch event.
         $relations = Hyper::$plugin->getLinkRelations();
         $relations->primePendingOwners();
-        $element = $relations->getPrimedElement($targetId, (int)$siteId);
 
-        return $element && $this->_matchesElementStatus($element, $status) ? $element : null;
+        return $relations->getPrimedElement($targetId, (int)$siteId);
     }
 
     private function _matchesElementStatus(ElementInterface $element, mixed $status): bool

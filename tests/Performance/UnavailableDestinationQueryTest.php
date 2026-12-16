@@ -65,3 +65,71 @@ it('does not query link relations for elements without a Hyper field', function(
     expect($profile['resultSize'])->toBe(2)
         ->and($relationQueries)->toBe([]);
 })->group('perf');
+
+it('does not look up expired, pending or site-disabled destinations again after the batch loaded them', function() {
+    $sizes = [10, 100];
+    $field = F::hyperField();
+    // Destinations with their own Hyper field are the costlier case, since a lookup outside
+    // the batch registers them as owners to prime.
+    $targetSection = F::entrySection($field);
+    $ownerSection = F::entrySection($field);
+    $statuses = ['expired', 'pending', 'site-disabled'];
+
+    foreach (range(0, max($sizes) - 1) as $i) {
+        $status = $statuses[$i % 3];
+        $target = F::plainEntry($targetSection, sprintf('Unavailable %s %03d', $status, $i));
+        $target->postDate = new DateTime($status === 'pending' ? '+1 year' : '-2 years');
+        $target->expiryDate = $status === 'expired' ? new DateTime('-1 year') : null;
+        $target->setEnabledForSite($status !== 'site-disabled');
+        expect(Craft::$app->getElements()->saveElement($target))->toBeTrue();
+        F::entryWithLinks($ownerSection, [F::entryLinkPayload($target)], sprintf('Unavailable owner %03d', $i));
+    }
+
+    $live = F::plainEntry($targetSection, 'Live destination');
+    $liveOwner = F::entryWithLinks($ownerSection, [F::entryLinkPayload($live)], 'Live owner');
+    $handle = $field->handle;
+    $profiles = [];
+
+    foreach ($sizes as $size) {
+        Hyper::$plugin->getLinkRelations()->resetRequestState();
+
+        // Each `entry.field` read in a template returns a fresh copy of the collection, so
+        // reading it twice, as a template checking `.url` and then `.first()` does, must not
+        // repeat the lookups either.
+        $profiles[$size] = QueryProfiler::profile(function() use ($ownerSection, $size, $handle, $liveOwner): int {
+            $urls = 0;
+            $owners = Entry::find()->section($ownerSection->handle)->id(['not', $liveOwner->id])->orderBy(['elements.id' => SORT_ASC])->limit($size)->all();
+
+            foreach ($owners as $owner) {
+                $urls += $owner->$handle->getUrl() !== null ? 1 : 0;
+                $urls += $owner->$handle->first()?->getUrl() !== null ? 1 : 0;
+            }
+
+            return $urls;
+        });
+
+        expect($profiles[$size]['resultSize'])->toBe(0);
+    }
+
+    $perLink = ($profiles[100]['queries'] - $profiles[10]['queries']) / 90;
+
+    fwrite(STDERR, "\nUnavailable destination queries: " . json_encode([
+        'queries' => array_map(static fn(array $profile): int => $profile['queries'], $profiles),
+        'perLink' => $perLink,
+        'top' => array_combine(
+            array_map(static fn(string $sql): string => substr($sql, (int)strpos($sql, ' WHERE '), 200), array_keys($profiles[100]['topPatterns'])),
+            array_values($profiles[100]['topPatterns']),
+        ),
+    ], JSON_PRETTY_PRINT) . "\n");
+
+    // The owner query, the relation rows and one batch for the destinations, whatever their status.
+    expect($perLink)->toBeLessThanOrEqual(0.05)
+        ->and($profiles[100]['queries'])->toBeLessThanOrEqual(5);
+
+    // A live destination still resolves from the batch.
+    Hyper::$plugin->getLinkRelations()->resetRequestState();
+    $owner = Entry::find()->id($liveOwner->id)->one();
+
+    expect($owner->$handle->getUrl())->toBe($live->getUrl())
+        ->and($owner->$handle->first()?->getElement()?->id)->toBe($live->id);
+})->group('perf');
