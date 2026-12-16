@@ -125,3 +125,44 @@ it('keeps Linkit social types associated with their migrated settings', function
     expect(array_unique($handles))->toHaveCount(2);
     expect($handles)->not->toContain('url');
 });
+
+it('keeps Linkit custom labels and default text when migrating field settings', function() {
+    $legacy = new PlainText(['name' => 'Linkit labels', 'handle' => F::handle('hyperTestLinkitLabels')]);
+    expect(Craft::$app->fields->saveField($legacy))->toBeTrue();
+    $prefix = 'presseddigital\\linkit\\models\\';
+    $settings = ['defaultText' => 'Find out more', 'allowCustomText' => true, 'types' => [
+        $prefix . 'Phone' => ['enabled' => true, 'customLabel' => 'Call us'],
+        $prefix . 'Url' => ['enabled' => true, 'customLabel' => 'Website'],
+        $prefix . 'Email' => ['enabled' => true, 'customLabel' => ''],
+        $prefix . 'Entry' => ['enabled' => true, 'customLabel' => 'Page'],
+    ]];
+    $row = (new Query())->from('{{%fields}}')->where(['id' => $legacy->id])->one();
+    $row['settings'] = json_encode($settings);
+    $migration = new MigrateLinkitField();
+    $migration->fields = [$row];
+    $migration->processFieldSettings();
+    Craft::$app->fields->refreshFields();
+    $field = Craft::$app->fields->getFieldById($legacy->id);
+    expect($field)->toBeInstanceOf(HyperField::class);
+
+    // Linkit's Custom Label is the type's label, falling back to the class name like Linkit does.
+    $labels = [];
+    foreach ($field->getLinkTypes() as $linkType) {
+        $labels[$linkType->handle] = $linkType->label;
+    }
+    expect($labels)->toMatchArray(['phone' => 'Call us', 'url' => 'Website', 'email' => 'Email', 'entry' => 'Page']);
+
+    // Linkit renders Default Text before the value or element title, and custom text before both.
+    $target = F::plainEntry(F::entrySection(), 'Linkit target');
+    $cases = [
+        [['type' => $prefix . 'Phone', 'value' => '+61400000000'], 'Find out more'],
+        [['type' => $prefix . 'Url', 'value' => 'https://example.test/'], 'Find out more'],
+        [['type' => $prefix . 'Entry', 'value' => $target->id], 'Find out more'],
+        [['type' => $prefix . 'Entry', 'value' => $target->id, 'customText' => 'Custom'], 'Custom'],
+    ];
+    foreach ($cases as [$value, $text]) {
+        $converted = (new MigrateLinkitContent())->convertModel($field, $value);
+        $link = (new LinkCollection($field, $converted))->getLinks()[0];
+        expect($link->getText())->toBe($text);
+    }
+});

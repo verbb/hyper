@@ -55,6 +55,7 @@ class MigrateLinkitField extends PluginFieldMigration
 
             $settings = Json::decode($field['settings']);
             $allowCustomText = $settings['allowCustomText'] ?? true;
+            $defaultText = (string)($settings['defaultText'] ?? '');
 
             $types = [];
             $typeMap = [];
@@ -67,10 +68,11 @@ class MigrateLinkitField extends PluginFieldMigration
                 }
 
                 $linkType = new $linkTypeClass();
-                $linkType->label = self::getClassDisplayName($key);
+                // Linkit's Custom Label is the type's label, not link text.
+                $customLabel = (string)($type['customLabel'] ?? '');
+                $linkType->label = $customLabel !== '' ? $customLabel : self::getClassDisplayName($key);
                 $linkType->handle = self::getLinkTypeHandle($types, $linkTypeClass::typeKey());
                 $linkType->enabled = $type['enabled'] ?? false;
-                $linkType->linkText = $type['customLabel'] ?? null;
                 // A duplicate of the same kind was handed a random handle → it's a custom instance.
                 $linkType->isCustom = $linkType->handle !== $linkTypeClass::typeKey();
 
@@ -82,6 +84,13 @@ class MigrateLinkitField extends PluginFieldMigration
                 }
 
                 $fieldLayout = self::getDefaultFieldLayout($linkType, $allowCustomText);
+
+                // Linkit shows its Default Text for links without custom text, ahead of the value or element title.
+                // Hyper's Link Text default value is used in the same order.
+                if ($defaultText !== '' && $fieldLayout->isFieldIncluded('linkText')) {
+                    $fieldLayout->getField('linkText')->defaultValue = $defaultText;
+                }
+
                 $linkType->layoutUid = StringHelper::UUID();
                 $linkType->layoutConfig = $fieldLayout->getConfig();
 
