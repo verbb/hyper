@@ -145,7 +145,7 @@ php craft hyper/content/modify --field=navLinks --element-ids=12,48 --dry-run=0
 ::: reference
 ### `hyper/content/sync-relations`
 
-Rebuilds Hyper’s relation rows for a field from the link data saved on each owner, without changing that data. Run it when reverse relations or eager-loaded links don’t match the saved links.
+Rebuilds Hyper’s relation rows for a field from the link data saved on each owner, without changing that data. Run it when reverse relations or eager-loaded links don’t match the saved links, such as after removing the field from an entry type’s layout.
 
 | Option | Description | Default |
 | --- | --- | --- |

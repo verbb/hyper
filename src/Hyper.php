@@ -23,6 +23,7 @@ use verbb\hyper\services\LinkTypeConfigs;
 use verbb\hyper\variables\HyperVariable;
 
 use Craft;
+use craft\base\Element;
 use craft\base\Plugin;
 use craft\elements\ContentBlock;
 use craft\elements\db\ElementQuery;
@@ -210,6 +211,7 @@ class Hyper extends Plugin
         Event::on(Drafts::class, Drafts::EVENT_AFTER_CREATE_DRAFT, [DraftConflicts::class, 'created']);
         Event::on(Drafts::class, Drafts::EVENT_BEFORE_APPLY_DRAFT, [DraftConflicts::class, 'apply']);
         Event::on(Drafts::class, Drafts::EVENT_AFTER_APPLY_DRAFT, [$this->getLinkRelations(), 'handleAfterApplyDraft']);
+        Event::on(Element::class, Element::EVENT_AFTER_SAVE, [$this->getLinkRelations(), 'handleAfterSaveElement']);
         Event::on(Elements::class, Elements::EVENT_AFTER_MERGE_CANONICAL_CHANGES, [DraftConflicts::class, 'merged']);
         Event::on(Elements::class, Elements::EVENT_AFTER_MERGE_ELEMENTS, [$this->getContent(), 'handleAfterMergeElements']);
 

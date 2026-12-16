@@ -17,6 +17,7 @@ use craft\db\Query;
 use craft\elements\db\ElementQueryInterface;
 use craft\elements\Entry;
 use craft\events\DraftEvent;
+use craft\events\ModelEvent;
 use craft\helpers\Db;
 use craft\helpers\ElementHelper;
 use craft\helpers\Json;
@@ -173,6 +174,83 @@ class LinkRelations extends Component
         } catch (Throwable $e) {
             Hyper::error("Unable to update link relations for element #{$canonical->id} after applying a draft: {$e->getMessage()} {$e->getFile()}:{$e->getLine()}");
         }
+    }
+
+    public function handleAfterSaveElement(ModelEvent $event): void
+    {
+        $element = $event->sender;
+
+        // Craft marks `fieldLayoutId` dirty when a save moves the element to another layout, such as an
+        // entry type change, and propagated site saves inherit that. Ordinary saves run no extra query.
+        // Resaves mark every attribute dirty, so they're skipped too and `sync-relations` covers them.
+        // Reverting to a revision doesn't mark `fieldLayoutId` dirty, so a revert is always checked.
+        if ($event->isNew || !$element instanceof ElementInterface || $element->resaving
+            || (!$element->isAttributeDirty('fieldLayoutId') && !$element->duplicateOf?->getIsRevision())) {
+            return;
+        }
+
+        // Craft deletes an owner's relations for fields that are no longer in its layout when it's
+        // saved (craftcms/cms#13956). Do the same here, or reverse lookups keep listing the owner.
+        $this->deleteRowsForAbsentFields($element);
+    }
+
+    /**
+     * Delete an owner's rows for Hyper fields its field layout no longer holds, such as after an entry
+     * type change, or only for `$field` when given. Returns the number of rows deleted, or found for a
+     * dry run.
+     */
+    public function deleteRowsForAbsentFields(ElementInterface $element, ?HyperField $field = null, bool $dryRun = false): int
+    {
+        // These never own rows of their own, as in syncFromLinkCollection().
+        if ($element instanceof \verbb\vizy\elements\Block || $element->trashed
+            || $element->isProvisionalDraft || ElementHelper::isDraftOrRevision($element)) {
+            return 0;
+        }
+
+        // Craft also leaves relations alone for an element without a field layout.
+        $fieldLayout = $element->getFieldLayout();
+
+        if (!$element->id || !$element->siteId || !$fieldLayout) {
+            return 0;
+        }
+
+        $presentFieldIds = [];
+
+        foreach ($fieldLayout->getCustomFields() as $layoutField) {
+            if ($layoutField instanceof HyperField) {
+                $presentFieldIds[(int)$layoutField->id] = (int)$layoutField->id;
+            }
+        }
+
+        $condition = [
+            'ownerId' => $element->id,
+            'ownerSiteId' => $element->siteId,
+        ];
+
+        if ($field) {
+            if (isset($presentFieldIds[(int)$field->id])) {
+                return 0;
+            }
+
+            $condition['fieldId'] = $field->id;
+        } elseif ($presentFieldIds) {
+            $condition = ['and', $condition, ['not', ['fieldId' => array_values($presentFieldIds)]]];
+        }
+
+        // Usually there's nothing to delete, so look with a plain read rather than taking locks.
+        $count = (int)(new Query())
+            ->from(LinkRelationRecord::tableName())
+            ->where($condition)
+            ->count();
+
+        if (!$count || $dryRun) {
+            return $count;
+        }
+
+        LinkRelationRecord::deleteAll($condition);
+        unset($this->_primedOwners[$element->id . ':' . $element->siteId]);
+
+        return $count;
     }
 
     public function getRelationRowsForOwners(array $owners): array

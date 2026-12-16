@@ -189,7 +189,7 @@ class Content extends Component
             return false;
         }, $options);
 
-        return $synced;
+        return $synced + $this->_reconcileAbsentFieldOwners($field, $options);
     }
 
     public function modifyLinkInstances(
@@ -506,6 +506,89 @@ class Content extends Component
         }
 
         return true;
+    }
+
+    /**
+     * Remove rows for owners whose field layout no longer holds the field, such as after an entry
+     * type change or the field leaving a layout. The content scan skips these owners, or doesn't
+     * reach them once no layout places the field, so they're found from their rows instead.
+     */
+    private function _reconcileAbsentFieldOwners(HyperField $field, ModifyOptions $options): int
+    {
+        // These owners' content no longer holds the field, so a content filter can never select them.
+        if ($options->contentContains !== null && $options->contentContains !== '') {
+            return 0;
+        }
+
+        // Craft stores each element's current layout ID, so owners on a layout that still holds
+        // the field are left to the content scan. The owner's own layout is checked before deleting.
+        $layoutIds = [];
+
+        foreach (Craft::$app->getFields()->getAllLayouts() as $fieldLayout) {
+            if ($fieldLayout->id && $fieldLayout->getFieldById($field->id)) {
+                $layoutIds[] = (int)$fieldLayout->id;
+            }
+        }
+
+        $query = (new Query())
+            ->select(['links.ownerId', 'links.ownerSiteId', 'elements.type'])
+            ->distinct()
+            ->from(['links' => LinkRelationRecord::tableName()])
+            ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[links.ownerId]]')
+            ->where([
+                'links.fieldId' => $field->id,
+                'elements.dateDeleted' => null,
+            ]);
+
+        if ($layoutIds) {
+            $query->andWhere(['or', ['elements.fieldLayoutId' => null], ['not', ['elements.fieldLayoutId' => $layoutIds]]]);
+        }
+
+        if (!$options->includeNested) {
+            // Leave out nested owners such as Matrix entries and Neo blocks, as the content scan does.
+            $query->andWhere(['not in', 'links.ownerId', (new Query())
+                ->select(['elementId'])
+                ->from(Table::ELEMENTS_OWNERS)]);
+        }
+
+        if ($options->elementIds !== null) {
+            $ownerCondition = ['links.ownerId' => $options->elementIds];
+
+            // Nested owners such as Matrix entries are included through their owner, as in the content scan.
+            if ($options->includeNested) {
+                $nestedIds = (new Query())
+                    ->select(['elementId'])
+                    ->from(Table::ELEMENTS_OWNERS)
+                    ->where(['ownerId' => $options->elementIds]);
+                $ownerCondition = ['or', $ownerCondition, ['links.ownerId' => $nestedIds]];
+            }
+
+            $query->andWhere($ownerCondition);
+        }
+
+        $relations = Hyper::$plugin->getLinkRelations();
+        $reconciled = 0;
+
+        foreach ($query->all() as $row) {
+            $elementType = $row['type'];
+
+            if (!is_string($elementType) || !is_subclass_of($elementType, ElementInterface::class)) {
+                continue;
+            }
+
+            $owner = $elementType::find()
+                ->id((int)$row['ownerId'])
+                ->siteId((int)$row['ownerSiteId'])
+                ->status(null)
+                ->one();
+
+            // An owner deleted for a site keeps that site's rows, which no lookup can reach.
+            if ($owner && $relations->deleteRowsForAbsentFields($owner, $field, $options->dryRun)) {
+                $reconciled++;
+            }
+        }
+
+        return $reconciled;
     }
 
     /**
