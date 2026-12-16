@@ -13,6 +13,7 @@
 - Fixed files uploaded into an Assets field inside a Content Block or Neo field in a link staying in the uploader’s temporary folder, with no URL, after the entry was saved.
 - Fixed conditional fields inside a Content Block in a link not showing or hiding until the entry was saved, and each change in the block logging a server error.
 - Fixed saving two new custom link types with the same label failing with a duplicate handle error, after which saving again silently kept only one of them.
+- Fixed Date fields with **Show Time Zone** losing their time zone when placed in a Matrix or Neo field inside a link, or when set on a link programmatically.
 - Fixed the **Default Link Value** of URL links showing on saved links without a URL, and being saved into them when the link was edited.
 - Fixed element link pickers and the **Bulk Add** picker ignoring selectable condition rules that refer to the element being edited, such as an Author rule set to `{{ authorId }}`.
 - Fixed element link pickers opening on the control panel’s site instead of the site being edited in a slideout, which saved links to the wrong site’s content.

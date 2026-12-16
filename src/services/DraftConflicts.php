@@ -431,6 +431,22 @@ class DraftConflicts
             return true;
         }
 
+        $stored = self::_storedValue($field, $current);
+
+        if ($stored === null) {
+            return false;
+        }
+
+        // Releases up to 3.3.2 also fingerprinted Show Time Zone dates in links as given, so every comparison
+        // below does too. They're read from the stored content, because loaded links already hold the form
+        // this release saves.
+        $exact = static fn(): bool => EmbeddedFields::withTimeZoneDatesAsGiven(static fn(): bool => $baseline === self::_hash($field, $current, false, $stored) || $baseline === self::_hash($field, $current, true, $stored));
+        $matches = static fn(): bool => $exact() || $links->withClearedLinksKept($exact);
+
+        if ($matches()) {
+            return true;
+        }
+
         $hasDisabledType = (bool)array_filter($field->getLinkTypes(), static fn(LinkInterface $type): bool => !$type->enabled);
         $hasCustomTypeFirst = self::_hasCustomTypeFirst($field);
 
@@ -438,14 +454,6 @@ class DraftConflicts
             return false;
         }
 
-        $stored = self::_storedValue($field, $current);
-
-        if ($stored === null) {
-            return false;
-        }
-
-        $exact = static fn(): bool => $baseline === self::_hash($field, $current, false, $stored) || $baseline === self::_hash($field, $current, true, $stored);
-        $matches = static fn(): bool => $exact() || $links->withClearedLinksKept($exact);
         $disabledUnsupported = static fn(): bool => $links->withDisabledTypesUnsupported($matches);
 
         if ($hasDisabledType && $disabledUnsupported()) {

@@ -3,6 +3,7 @@
 use craft\elements\Entry;
 use craft\elements\User;
 use craft\errors\InvalidElementException;
+use craft\helpers\Json;
 use Tests\Support\Fixtures\HyperFixtureFactory as F;
 use verbb\hyper\Hyper;
 use verbb\hyper\links\Email;
@@ -299,6 +300,99 @@ it('still blocks a draft started before both legacy resolutions changed when the
 
     expect(fn() => Craft::$app->drafts->applyDraft($draft))->toThrow(InvalidElementException::class, 'This field changed in the current entry');
     expect(Entry::find()->id($owner->id)->one()->getFieldValue($field->handle)->getLinks()[1]->linkValue)->toBe('/published');
+});
+
+function hyperTimeZoneDateDraftFixture(): array
+{
+    // A Show Time Zone Date in the link layout and in a Matrix row inside the link, holding a DateTime set
+    // in code. Releases up to 3.3.2 stored both as ISO 8601 strings and fingerprinted them as given, with the
+    // Matrix row's date read in the system time zone.
+    $fields = Craft::$app->getFields();
+    $date = new \craft\fields\Date(['name' => 'Starts', 'handle' => F::handle('starts'), 'showDate' => true, 'showTime' => true, 'showTimeZone' => true]);
+    expect($fields->saveField($date))->toBeTrue();
+    $rowLayout = new \craft\models\FieldLayout(['type' => Entry::class]);
+    $rowLayout->setTabs([new \craft\models\FieldLayoutTab(['name' => 'Content', 'layout' => $rowLayout, 'elements' => [new \craft\fieldlayoutelements\CustomField($date)]])]);
+    $rowType = new \craft\models\EntryType(['name' => 'Row', 'handle' => F::handle('row'), 'hasTitleField' => false]);
+    $rowType->setFieldLayout($rowLayout);
+    expect(Craft::$app->getEntries()->saveEntryType($rowType))->toBeTrue();
+    $matrix = new \craft\fields\Matrix(['name' => 'Rows', 'handle' => F::handle('rows')]);
+    $matrix->setEntryTypes([$rowType]);
+    expect($fields->saveField($matrix))->toBeTrue();
+
+    $url = new Url();
+    $layout = Url::getDefaultFieldLayout();
+    $tab = $layout->getTabs()[0];
+    $tab->setElements([...$tab->getElements(), new \craft\fieldlayoutelements\CustomField($date), new \craft\fieldlayoutelements\CustomField($matrix)]);
+    $url->setFieldLayout($layout);
+    $field = F::hyperFieldWithLinkTypes([F::linkTypeConfig($url)], ['multipleLinks' => true]);
+    $value = fn() => new DateTime('2026-11-20 11:00', new DateTimeZone('America/New_York'));
+    $owner = F::plainEntry(F::entrySection($field), 'Time zone date owner', [$field->handle => [
+        [...F::urlLinkPayload('/a'), 'fields' => [
+            $date->handle => $value(),
+            $matrix->handle => ['new1' => ['type' => $rowType->handle, 'enabled' => true, 'fields' => [$date->handle => $value()]]],
+        ]],
+        F::urlLinkPayload('/b'),
+    ]]);
+    $field = $owner->getFieldLayout()->getFieldByHandle($field->handle);
+
+    // Seed the stored form of those releases.
+    $iso = '2026-11-20T11:00:00-05:00';
+    $content = Json::decode((new \craft\db\Query())->select('content')->from('{{%elements_sites}}')->where(['elementId' => $owner->id, 'siteId' => $owner->siteId])->scalar());
+    $legacy = function(mixed $value) use (&$legacy, $iso): mixed {
+        if (is_array($value) && array_key_exists('date', $value) && array_key_exists('tz', $value)) {
+            return $iso;
+        }
+
+        return is_array($value) ? array_map($legacy, $value) : $value;
+    };
+    $content[$field->layoutElement->uid] = $legacy($content[$field->layoutElement->uid]);
+    Craft::$app->db->createCommand()->update('{{%elements_sites}}', ['content' => new \yii\db\JsonExpression($content)], ['elementId' => $owner->id, 'siteId' => $owner->siteId])->execute();
+    Craft::$app->getElements()->invalidateCachesForElementType(Entry::class);
+    $owner = Entry::find()->id($owner->id)->one();
+    $draft = Craft::$app->drafts->createDraft($owner, User::find()->admin()->one()->id, 'Before update');
+
+    // Record the fingerprint those releases took for the draft.
+    $link = $owner->getFieldValue($field->handle)->first();
+    $dateUid = $link->getFieldLayout()->getFieldByHandle($date->handle)->layoutElement->uid;
+    $matrixUid = $link->getFieldLayout()->getFieldByHandle($matrix->handle)->layoutElement->uid;
+    $fingerprint = $field->serializeValueForDb($field->normalizeValue($content[$field->layoutElement->uid], $owner), $owner);
+    $fingerprint[0]['fields'][$dateUid] = $iso;
+
+    foreach (array_keys($fingerprint[0]['fields'][$matrixUid]) as $key) {
+        $fingerprint[0]['fields'][$matrixUid][$key]['fields'][$date->handle] = (new DateTime($iso))->setTimezone(new DateTimeZone(Craft::$app->getTimeZone()))->format(DATE_ATOM);
+    }
+
+    foreach (array_keys($fingerprint) as $index) {
+        unset($fingerprint[$index]['uid']);
+    }
+
+    $sortKeys = new ReflectionMethod(DraftConflicts::class, '_sortKeys');
+    Craft::$app->db->createCommand()->update('{{%hyper_draft_baselines}}', ['baseline' => hash('sha256', Json::encode($sortKeys->invoke(null, $fingerprint)))], [
+        'draftId' => $draft->id, 'layoutUid' => $field->layoutElement->uid,
+    ])->execute();
+
+    return [$owner, $field, Entry::find()->id($draft->id)->drafts(true)->status(null)->one()];
+}
+
+it('applies a draft started before Show Time Zone dates in links kept their time zone', function() {
+    [$owner, $field, $draft] = hyperTimeZoneDateDraftFixture();
+    $draft = hyperConcurrentEdit($draft, $field->handle, [0 => '/draft']);
+    Craft::$app->drafts->applyDraft($draft);
+
+    expect(array_map(fn($link) => $link->linkValue, Entry::find()->id($owner->id)->one()->getFieldValue($field->handle)->getLinks()))->toBe(['/draft', '/b']);
+});
+
+it('still blocks a draft started before Show Time Zone dates in links kept their time zone when the current entry changed since', function() {
+    [$owner, $field, $draft] = hyperTimeZoneDateDraftFixture();
+    $current = Entry::find()->id($owner->id)->one();
+    $links = $current->getFieldValue($field->handle)->getLinks();
+    $links[1]->linkValue = '/published';
+    $current->setFieldValue($field->handle, $links);
+    expect(Craft::$app->elements->saveElement($current))->toBeTrue();
+    $draft = hyperConcurrentEdit($draft, $field->handle, [0 => '/draft']);
+
+    expect(fn() => Craft::$app->drafts->applyDraft($draft))->toThrow(InvalidElementException::class, 'This field changed in the current entry');
+    expect(array_map(fn($link) => $link->linkValue, Entry::find()->id($owner->id)->one()->getFieldValue($field->handle)->getLinks()))->toBe(['/a', '/published']);
 });
 
 function hyperConcurrentFixture(): array

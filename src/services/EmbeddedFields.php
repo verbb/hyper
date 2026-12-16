@@ -4,13 +4,37 @@ namespace verbb\hyper\services;
 use craft\base\ElementInterface;
 use craft\base\FieldInterface;
 use craft\elements\db\ElementQueryInterface;
+use craft\fields\Date;
 use craft\fields\Matrix;
 
 /** Explicit hooks for fields whose JSON host replaces Craft's element-save lifecycle. */
 final class EmbeddedFields
 {
+    // Static Properties
+    // =========================================================================
+
+    private static bool $_timeZoneDatesAsGiven = false;
+
+
     // Static Methods
     // =========================================================================
+
+    /**
+     * Run a callback with Show Time Zone dates in links serialized as given, as releases up to 3.3.2 did.
+     *
+     * @internal Recomputes fingerprints that those releases recorded for draft conflict checks.
+     */
+    public static function withTimeZoneDatesAsGiven(callable $callback): mixed
+    {
+        $previous = self::$_timeZoneDatesAsGiven;
+        self::$_timeZoneDatesAsGiven = true;
+
+        try {
+            return $callback();
+        } finally {
+            self::$_timeZoneDatesAsGiven = $previous;
+        }
+    }
 
     /**
      * For a link, `$storedFields` is its saved `fields` map, keyed by placement UID. When given, unreadable
@@ -28,6 +52,11 @@ final class EmbeddedFields
             if (method_exists($field, 'serializeValueForEmbeddedOwner')) {
                 $values[$placement->uid] = $field->serializeValueForEmbeddedOwner($value, $owner);
             } elseif ($field instanceof \verbb\hyper\fields\HyperField) {
+                $values[$placement->uid] = $field->serializeValueForDb($value, $owner);
+            } elseif ($field instanceof Date && $field->showTimeZone && $value !== null && !self::$_timeZoneDatesAsGiven) {
+                // `serializeValue()` gives an ISO 8601 string with only an offset, which reads back in the
+                // system time zone. The database form keeps the chosen zone, as Craft stores it on elements.
+                // An empty date keeps its raw value, so the cleared-link check on save matches validation.
                 $values[$placement->uid] = $field->serializeValueForDb($value, $owner);
             } elseif (($field instanceof Matrix || is_a($field, 'benf\\neo\\Field')) && $value instanceof ElementQueryInterface) {
                 // Overlay the serialized rows without cloning Craft elements:
