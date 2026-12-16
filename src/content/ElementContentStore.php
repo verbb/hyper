@@ -424,15 +424,25 @@ class ElementContentStore
             }
         }
 
+        $joinIndex = 0;
+
         foreach ($hostFieldIds as $table => $fieldIds) {
             if ($this->_db->getTableSchema($table) === null) {
                 continue;
             }
 
-            $query->andWhere(['not in', 'elementId', (new Query())
-                ->select(['id'])
-                ->from($table)
-                ->where(['fieldId' => array_values(array_unique($fieldIds))])]);
+            // An anti-join checks each row by primary key. A `NOT IN` subquery would be rebuilt for every page of
+            // the scan, reading all of the host fields' nested entries or blocks each time. The joined table only
+            // exposes `nestedId`, so the scan's unqualified column names stay unambiguous.
+            $alias = 'nested' . $joinIndex++;
+
+            $query
+                ->leftJoin([$alias => (new Query())
+                    ->select(['nestedId' => 'id'])
+                    ->from($table)
+                    ->where(['fieldId' => array_values(array_unique($fieldIds))]),
+                ], "[[$alias.nestedId]] = {{%elements_sites}}.[[elementId]]")
+                ->andWhere(["$alias.nestedId" => null]);
         }
     }
 

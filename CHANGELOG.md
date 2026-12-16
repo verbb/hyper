@@ -9,6 +9,7 @@
 - Improved the performance of updating from a version before 3.2.0 on sites with Matrix or Neo fields inside links.
 - Improved the performance of deleting a site.
 - Improved the performance of updating from Craft 4 on sites with Hyper fields in Neo blocks or Super Table rows.
+- Improved the performance of the `hyper/content/modify` and `hyper/content/sync-relations` console commands with `--include-nested=0` for Hyper fields that are also used inside a Matrix or Neo field.
 
 ### Fixed
 
