@@ -13,11 +13,7 @@ use verbb\hyper\services\EmbeddedFields;
 use Craft;
 use craft\base\FieldInterface;
 use craft\db\Migration;
-use craft\db\Query;
-use craft\db\Table;
 use craft\fields\Matrix;
-
-use Generator;
 
 /**
  * Matrix and Neo rows inside links are keyed by type and field handles. Rows now also record their type and
@@ -26,12 +22,6 @@ use Generator;
  */
 class m261125_000000_add_nested_row_identities extends Migration
 {
-    // Constants
-    // =========================================================================
-
-    private const BATCH_SIZE = 500;
-
-
     // Properties
     // =========================================================================
 
@@ -68,10 +58,8 @@ class m261125_000000_add_nested_row_identities extends Migration
                 return Change::replace(is_string($stored) ? RawJson::encode(RawJson::preserve($stored, $resolved)) : $resolved);
             };
 
-            // The content API reads each query's result into memory at once, so walk the content in batches.
-            foreach ($this->_elementIdBatches() as $elementIds) {
-                Hyper::$plugin->getContent()->modifyRaw($field, $transform, new ModifyOptions(syncRelations: false, elementIds: $elementIds, db: $this->db));
-            }
+            // The content API pages its scans by ID, so one pass keeps memory flat.
+            Hyper::$plugin->getContent()->modifyRaw($field, $transform, new ModifyOptions(syncRelations: false, db: $this->db));
 
             $this->endCommand($time);
         }
@@ -87,29 +75,6 @@ class m261125_000000_add_nested_row_identities extends Migration
 
     // Private Methods
     // =========================================================================
-
-    /**
-     * Yields the element IDs of a few hundred content rows at a time, in order, covering every row once.
-     */
-    private function _elementIdBatches(): Generator
-    {
-        $after = 0;
-
-        while ($elementIds = (new Query())
-            ->select(['elementId'])
-            ->from(Table::ELEMENTS_SITES)
-            ->where(['>', 'elementId', $after])
-            ->orderBy(['elementId' => SORT_ASC])
-            ->limit(self::BATCH_SIZE)
-            ->column($this->db)
-        ) {
-            // The last element's other site rows are matched by its ID, so the next batch starts after it.
-            $elementIds = array_values(array_unique(array_map('intval', $elementIds)));
-            $after = end($elementIds);
-
-            yield $elementIds;
-        }
-    }
 
     private function _hasRowsFields(HyperField $field): bool
     {
