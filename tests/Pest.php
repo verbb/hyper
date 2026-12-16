@@ -15,4 +15,7 @@ uses()->beforeEach(function(): void {
         Hyper::$plugin->getLinkRelations()->resetRequestState();
         Hyper::$plugin->getLinkRelations()->enableRequestPriming = true;
     }
+
+    // A test that fires a queue job's before-event without its after-event mustn't leave a job running.
+    \verbb\hyper\helpers\CpInputContext::resetQueueJobs();
 })->in('Services', 'Performance', 'Integrations');

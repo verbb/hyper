@@ -305,6 +305,12 @@ class Hyper extends Plugin
                 return;
             }
 
+            // Craft's web runner executes queue jobs inside a site request. Owners still register, but a job's
+            // links are only loaded, together, once one is read, so jobs that never read links load none.
+            if (!$relations->hasRequestedEagerLoading() && CpInputContext::isRunningQueueJob()) {
+                return;
+            }
+
             $relations->primePendingOwners();
         });
     }

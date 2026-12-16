@@ -56,6 +56,22 @@ class CpInputContext
     }
 
     /**
+     * Whether a queue job is running in this process, whether from the console or Craft's web runner.
+     *
+     * @internal
+     */
+    public static function isRunningQueueJob(): bool
+    {
+        foreach (self::$_queueJobs as $event) {
+            if (!$event->handled) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @internal Registered for queue execution events.
      */
     public static function trackQueueJob(ExecEvent $event): void
