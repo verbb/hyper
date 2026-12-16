@@ -16,6 +16,7 @@ use craft\base\ElementInterface;
 use craft\db\Query;
 use craft\elements\db\ElementQueryInterface;
 use craft\elements\Entry;
+use craft\elements\User;
 use craft\events\DraftEvent;
 use craft\events\ModelEvent;
 use craft\helpers\Db;
@@ -23,6 +24,7 @@ use craft\helpers\ElementHelper;
 use craft\helpers\Json;
 
 use Throwable;
+use WeakMap;
 
 class LinkRelations extends Component
 {
@@ -37,6 +39,7 @@ class LinkRelations extends Component
     private bool $_priming = false;
     private bool $_loadingTargets = false;
     private array $_primedOwners = [];
+    private ?WeakMap $_usersWithGroups = null;
 
 
     // Public Methods
@@ -358,6 +361,7 @@ class LinkRelations extends Component
         $this->_priming = false;
         $this->_hydratedElements = [];
         $this->_linkedElementWith = [];
+        $this->_usersWithGroups = null;
     }
 
     /**
@@ -484,6 +488,40 @@ class LinkRelations extends Component
         }
 
         return $this->_hydratedElements[$this->_elementCacheKey($targetId, $targetSiteId)] ?? null;
+    }
+
+    /**
+     * Load the user's groups together with those of every other user linked in this request, so
+     * checking each linked user's groups, as GraphQL schema access does, costs one lookup rather
+     * than one per user. Craft keeps the groups on each user object, so they're loaded once.
+     */
+    public function loadLinkedUserGroups(User $user): void
+    {
+        $this->_usersWithGroups ??= new WeakMap();
+
+        if (isset($this->_usersWithGroups[$user])) {
+            return;
+        }
+
+        $users = [$user];
+
+        foreach ($this->_hydratedElements as $element) {
+            if ($element instanceof User && $element !== $user && !isset($this->_usersWithGroups[$element])) {
+                $users[] = $element;
+            }
+        }
+
+        foreach ($users as $linkedUser) {
+            $this->_usersWithGroups[$linkedUser] = true;
+        }
+
+        // A user the batch didn't load, with no others left to load, is left to getGroups(), which
+        // looks up one user's groups in a single query rather than the two a batch takes.
+        if (count($users) === 1) {
+            return;
+        }
+
+        Craft::$app->getUserGroups()->eagerLoadGroups($users);
     }
 
     public function clearPrimedElements(): void

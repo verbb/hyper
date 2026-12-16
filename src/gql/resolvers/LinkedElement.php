@@ -1,6 +1,7 @@
 <?php
 namespace verbb\hyper\gql\resolvers;
 
+use verbb\hyper\Hyper;
 use verbb\hyper\base\LinkInterface;
 
 use Craft;
@@ -57,6 +58,13 @@ class LinkedElement
             if (in_array('everyone', $groups, true)) {
                 return $element;
             }
+
+            // A schema that grants no user groups allows no users, so there's nothing to look up.
+            if (!$groups) {
+                return null;
+            }
+
+            Hyper::$plugin->getLinkRelations()->loadLinkedUserGroups($element);
 
             foreach ($element->getGroups() as $group) {
                 if (in_array($group->uid, $groups, true)) {
