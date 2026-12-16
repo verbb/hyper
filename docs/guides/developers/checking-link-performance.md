@@ -43,14 +43,31 @@ Incoming-link queries answer a separate question: which entries link to this tar
 
 ## Process Large Lists in Batches
 
-Hyper keeps loaded destinations available for the rest of a request, so repeated reads can reuse them. A command that processes thousands of different destinations can therefore retain more memory as it runs. Process owners in small batches and release their Hyper cache after finishing each batch:
+Hyper keeps loaded destinations available for the rest of a request, so repeated reads can reuse them. A command that processes thousands of different destinations can therefore retain more memory as it runs. Process owners in small batches and release their Hyper cache after finishing each batch. This example belongs in a console command or queue job, and reads the `relatedArticle` links of 100 News entries at a time:
 
 ```php
+use craft\elements\Entry;
 use verbb\hyper\Hyper;
 
-Hyper::$plugin->getLinkRelations()->resetRequestState();
+$ids = Entry::find()->section('news')->ids();
+
+foreach (array_chunk($ids, 100) as $batchIds) {
+    $articles = Entry::find()
+        ->id($batchIds)
+        ->fixedOrder()
+        ->with(['relatedArticle.linkedElements'])
+        ->all();
+
+    foreach ($articles as $article) {
+        // Read $article->relatedArticle here.
+    }
+
+    Hyper::$plugin->getLinkRelations()->resetRequestState();
+}
 ```
 
-Call this after you have finished reading the batch’s links. It clears loaded destinations and eager-loading choices; it does not change saved content. Add any required `with()` paths to the next batch’s query. Hyper also clears this state between queue jobs, including failed jobs. A single large job still needs its own batching.
+Call `resetRequestState()` after you have finished reading the batch’s links. It clears loaded destinations and eager-loading choices, without changing saved content. Hyper also clears this state between queue jobs, including failed jobs. A single large job still needs its own batching.
+
+The reset also clears the `with()` paths Hyper took from the batch’s query, so give each batch its own query, as the example does. Craft’s `each()` and `batch()` prepare their query only once, so after the first reset, later batches look up each link’s destination on its own instead of loading them together.
 
 Measure peak memory as well as query count, and compare the first and last batches. Smaller batches reduce retained content at the cost of more database queries. Choose a batch size using the fields and destinations your site actually reads.
