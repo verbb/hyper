@@ -97,6 +97,7 @@ final class CpActionRequest
             $controller = match ($controllerClass) {
                 FieldsController::class => new FieldsController('fields', Hyper::$plugin),
                 \verbb\hyper\controllers\PluginController::class => new $controllerClass('plugin', Hyper::$plugin),
+                \benf\neo\controllers\Input::class => new $controllerClass('input', \benf\neo\Plugin::$plugin),
                 default => new $controllerClass('element-indexes', $app),
             };
             return $controller->runAction($action);

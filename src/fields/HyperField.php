@@ -1825,7 +1825,9 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
             $payload,
         ) ?? $payload;
 
+        // Matrix and Neo inputs inside a link keep their rows in its JSON, not as elements.
         $payload = str_replace('new Craft.MatrixInput(', 'new Craft.Hyper.MatrixInput(', $payload);
+        $payload = str_replace('Neo.createInput(', 'Craft.Hyper.NeoInput(', $payload);
 
         return $payload;
     }

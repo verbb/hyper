@@ -432,3 +432,5 @@ await import('./bulk-recovery.mjs');
 await import("./conditional-layout.mjs");
 
 await import('./serialize-empty-values.mjs');
+
+await import('./neo-input.mjs');

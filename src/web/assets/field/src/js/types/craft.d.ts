@@ -59,6 +59,7 @@ interface CraftHyperNamespace {
     ElementSelect?: new (...args: unknown[]) => unknown;
     Embed?: new (...args: unknown[]) => unknown;
     MatrixInput?: (...args: unknown[]) => unknown;
+    NeoInput?: (settings?: Record<string, unknown>) => unknown;
 }
 
 interface CraftGlobal {
