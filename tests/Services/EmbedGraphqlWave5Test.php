@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use craft\helpers\Json;
 use Tests\Support\Fixtures\HyperFixtureFactory;
+use verbb\hyper\gql\interfaces\LinkInterface;
 use verbb\hyper\helpers\EmbedImagesExtractor;
 use verbb\hyper\Hyper;
 use verbb\hyper\links\Embed;
@@ -28,6 +29,30 @@ it('parses iframe src from embed html', function() {
     expect($embed->getEmbedProviderName())->toBe('YouTube');
     expect($embed->getEmbedImage())->toBe('https://i.ytimg.com/vi/abc/hqdefault.jpg');
 });
+
+it('reads embed images stored by Hyper 2 under a list key', function(array $linkValue) {
+    $embed = Hyper::$plugin->getLinks()->createLink(Embed::class);
+    $embed->linkValue = $linkValue;
+    $resolve = LinkInterface::getFieldDefinitions()['embedImage']['resolve'];
+
+    expect($embed->getEmbedImage())->toBe('https://i.ytimg.com/vi/abc/hqdefault.jpg');
+    expect($resolve($embed))->toBe('https://i.ytimg.com/vi/abc/hqdefault.jpg');
+})->with([
+    // Hyper 1.1.23 to 2.x spread the image extractor's values without their names.
+    'default' => [['url' => 'https://www.youtube.com/watch?v=abc', 'title' => 'Video', '0' => 'https://i.ytimg.com/vi/abc/hqdefault.jpg']],
+    'hi-res' => [['url' => 'https://www.youtube.com/watch?v=abc', 'title' => 'Video', '0' => 'https://i.ytimg.com/vi/abc/hqdefault.jpg', '1' => 1280, '2' => 720]],
+]);
+
+it('returns no embed image for metadata without one', function(mixed $linkValue) {
+    $embed = Hyper::$plugin->getLinks()->createLink(Embed::class);
+    $embed->linkValue = $linkValue;
+
+    expect($embed->getEmbedImage())->toBeNull();
+})->with([
+    'URL only' => [['url' => 'https://www.youtube.com/watch?v=abc']],
+    'fresh fetch without image' => [['url' => 'https://www.youtube.com/watch?v=abc', 'image' => null]],
+    'plain string' => ['https://www.youtube.com/watch?v=abc'],
+]);
 
 it('rejects forged embed html without server provenance', function() {
     $embed = Hyper::$plugin->getLinks()->createLink(Embed::class);

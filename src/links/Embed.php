@@ -369,7 +369,12 @@ class Embed extends Link
 
     public function getEmbedImage(): ?string
     {
-        $image = $this->linkValue['image'] ?? null;
+        if (!is_array($this->linkValue)) {
+            return null;
+        }
+
+        // Hyper 1.1.23 to 2.x stored the image under `0`, which stays until the link is fetched again.
+        $image = $this->linkValue['image'] ?? $this->linkValue[0] ?? null;
 
         return is_string($image) && $image !== '' ? $image : null;
     }
