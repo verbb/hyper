@@ -30,6 +30,8 @@ Before disabling a type or removing a custom field, check existing content that 
 
 Select **Custom** in a Hyper field’s **Link Type Config** setting to edit that field’s own link types. Hyper copies the selected config’s link types as a starting point. Changes then apply to that field alone.
 
+A Custom field stores its own copy of every link type and its layout in Project Config, enabled or not, and Craft loads the whole Project Config on every request. Each Custom field adds about half a megabyte to the memory of every request, even on pages that don’t show it. When a field doesn’t need link types of its own, select a shared config instead, which the field refers to without storing a copy.
+
 New Hyper fields use the **Default** config. You can edit its name, link types and layouts, but its `default` handle is reserved and it cannot be deleted. Other configs can be deleted only when no fields use them; move those fields to another config or Custom first.
 
 For creating fields in PHP, see [Creating Hyper Fields Programmatically](/guides/developers/creating-hyper-fields-programmatically). [Link Type Config](/reference/link-type-config) documents the corresponding service and stored settings.
