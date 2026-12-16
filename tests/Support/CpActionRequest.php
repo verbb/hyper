@@ -56,7 +56,7 @@ final class CpActionRequest
         }
     }
 
-    public static function run(string $action, ?User $identity, array $body, bool $validCsrf = true, array $query = [], string $controllerClass = FieldsController::class): Response
+    public static function run(string $action, ?User $identity, array $body, bool $validCsrf = true, array $query = [], string $controllerClass = FieldsController::class, bool $cpRequest = true): Response
     {
         $app = Craft::$app;
         $original = ['request' => $app->request, 'response' => $app->response, 'user' => $app->user, 'elementSources' => $app->elementSources];
@@ -67,7 +67,8 @@ final class CpActionRequest
         $view = $app->view;
         $mode = $view->getTemplateMode();
         try {
-            $request = new class(['isCpRequest' => true, 'isConsoleRequest' => false, 'enableCookieValidation' => false]) extends Request {
+            // A site request reaches plugin actions through front-end action URLs.
+            $request = new class(['isCpRequest' => $cpRequest, 'isConsoleRequest' => false, 'enableCookieValidation' => false]) extends Request {
                 public function getMethod(): string { return 'POST'; }
             };
             $request->setScriptUrl('/index.php');
@@ -91,7 +92,7 @@ final class CpActionRequest
             // Picker sources depend on the current identity and newly created fixture sections.
             $sourceCache->setValue(null, []);
             $app->set('elementSources', new \craft\services\ElementSources());
-            $view->setTemplateMode(View::TEMPLATE_MODE_CP);
+            $view->setTemplateMode($cpRequest ? View::TEMPLATE_MODE_CP : View::TEMPLATE_MODE_SITE);
             $request->setBodyParams($body + [$request->csrfParam => $validCsrf ? $request->getCsrfToken() : 'invalid']);
             // runAction invokes beforeAction; calling action methods directly would bypass CSRF/accessCp.
             $controller = match ($controllerClass) {

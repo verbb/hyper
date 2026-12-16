@@ -68,6 +68,32 @@ it('restricts the link type configuration editor to administrators', function() 
     }
 });
 
+it('restricts the plugin settings pages to administrators, including through front-end action URLs', function(string $action) {
+    $users = [];
+
+    foreach (['front' => [], 'cp' => ['accessCp']] as $role => $permissions) {
+        $name = F::handle('hyperSettings' . ucfirst($role));
+        $user = new User(['username' => $name, 'email' => $name . '@example.test', 'pending' => false]);
+        expect(Craft::$app->elements->saveElement($user))->toBeTrue();
+        Craft::$app->userPermissions->saveUserPermissions($user->id, $permissions);
+        $users[$role] = User::find()->id($user->id)->status(null)->one();
+    }
+
+    try {
+        // A logged-in front-end user used to get a 500 from the CP-only asset or template lookup.
+        expect(fn() => CpActionRequest::run($action, $users['front'], [], controllerClass: PluginController::class, cpRequest: false))
+            ->toThrow(ForbiddenHttpException::class);
+        expect(fn() => CpActionRequest::run($action, $users['cp'], [], controllerClass: PluginController::class))
+            ->toThrow(ForbiddenHttpException::class);
+        $response = CpActionRequest::run($action, User::find()->admin()->one(), [], controllerClass: PluginController::class);
+        expect($response->statusCode)->toBe(200);
+    } finally {
+        foreach ($users as $user) {
+            Craft::$app->elements->deleteElement($user, true);
+        }
+    }
+})->with(['settings', 'link-type-configs']);
+
 it('rejects a field configuration with no enabled link type', function() {
     $field = F::hyperField(['linkTypes' => [Url::class]]);
     $field->setLinkTypes([F::linkTypeConfig(Url::class, false)]);

@@ -23,6 +23,7 @@
 - Fixed the Linkit field migration ignoring each link type’s **Custom Label**, and the field’s **Default Text** when **Allow Custom Text** is on.
 - Fixed the Typed Link **Update Legacy Fields** migration step turning on every link type for fields from Typed Link 1.x that only allowed some.
 - Fixed the migration pages returning a 403 error when `allowAdminChanges` is disabled, so **Migrate Content** can be run from the control panel on every environment. **Migrate Fields** and **Update Legacy Fields** still need `allowAdminChanges`.
+- Fixed the plugin settings pages throwing an error instead of returning a 403 when requested by a front-end user.
 - Fixed a row deleted from a Table field inside a link coming back when the entry was saved straight afterwards.
 - Fixed migrating a Craft Link field with both SMS and URL turned on giving every SMS and URL link the same link type. Links already migrated keep the link type they were given.
 - Fixed Feed Me imports only filling in the first of several link settings mapped to the same feed node.

@@ -24,6 +24,9 @@ class PluginController extends Controller
 
     public function actionSettings(): Response
     {
+        // Craft's plugin settings screen also needs admin changes for plugins without read-only settings.
+        $this->requireAdmin();
+
         /* @var Settings $settings */
         $settings = Hyper::$plugin->getSettings();
         Plugin::registerAsset('field/src/js/plugin-kit-register.ts');
@@ -35,6 +38,8 @@ class PluginController extends Controller
 
     public function actionLinkTypeConfigs(): Response
     {
+        $this->requireAdmin();
+
         return $this->renderTemplate('hyper/settings/link-type-configs', [
             'configs' => Hyper::$plugin->getLinkTypeConfigs()->getAllConfigs(),
         ]);
@@ -43,6 +48,7 @@ class PluginController extends Controller
     public function actionEditLinkTypeConfig(?string $uid = null, ?LinkTypeConfig $config = null): Response
     {
         $this->requireAdmin();
+
         Plugin::registerFieldAssets();
 
         $configsService = Hyper::$plugin->getLinkTypeConfigs();
@@ -123,6 +129,7 @@ class PluginController extends Controller
                 $linkType['layoutConfig'] = Json::decodeIfJson($linkType['layoutConfig']);
             }
         }
+
         unset($linkType);
 
         $config = Hyper::$plugin->getLinkTypeConfigs()->getConfigByUid($uid) ?? new LinkTypeConfig();
