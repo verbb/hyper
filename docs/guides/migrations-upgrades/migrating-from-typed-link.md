@@ -1,7 +1,7 @@
 # Migrating from Typed Link
 If your existing site has links from [Typed Link](https://github.com/sebastian-lenz/craft-linkfield), you can convert its fields and saved links to Hyper.
 
-To migrate your link fields and content, install Hyper, and navigate to **Hyper** → **Settings** → **Migrations** → **Typed Link**. You'll need to have Typed Link installed and enabled for this setting to appear.
+To migrate your link fields and content, install Hyper, and navigate to **Settings** → **Hyper** → **Migrations** → **Typed Link**. You'll need to have Typed Link installed and enabled for this setting to appear.
 
 Hyper's migrations will automatically take a database backup before the migration begins. If you encounter any errors during the migration, you **must** restore the backup before the migration, before running again.
 

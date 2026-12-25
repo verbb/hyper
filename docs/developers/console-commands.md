@@ -134,7 +134,6 @@ Runs every instance of a Hyper field through Hyper’s content API without chang
 | `--include-nested` | Set to `0` to skip instances of the field inside Matrix, Neo, Super Table and Vizy fields. | `1` |
 | `--element-ids` | A comma-separated list of owner element IDs to limit the command to. | All owners |
 | `--content-contains` | Only process owners whose stored link data contains this text. | |
-| `--delay` | The number of seconds to wait between fetches, such as `2` or `0.5`. | `0` |
 
 ```shell
 php craft hyper/content/modify --field=navLinks
@@ -177,6 +176,7 @@ Providers such as YouTube limit how many requests they accept in a short time. W
 | `--include-nested` | Set to `0` to skip instances of the field inside Matrix, Neo, Super Table and Vizy fields. | `1` |
 | `--element-ids` | A comma-separated list of owner element IDs to limit the command to. | All owners |
 | `--content-contains` | Only process owners whose stored link data contains this text. | |
+| `--delay` | The number of seconds to wait between fetches, such as `2` or `0.5`. | `0` |
 
 ```shell
 php craft hyper/content/refresh-embeds

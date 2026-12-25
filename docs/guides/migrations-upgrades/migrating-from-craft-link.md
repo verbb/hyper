@@ -3,7 +3,7 @@ Craft 5.3+ ships a native [Link](https://craftcms.com/docs/5.x/reference/field-t
 
 ## Control Panel
 1. Backup your database and project config.
-2. In an environment with `allowAdminChanges` enabled, open **Hyper → Settings → Migrations → Craft Link**.
+2. In an environment with `allowAdminChanges` enabled, open **Settings → Hyper → Migrations → Craft Link**.
 3. Run **Migrate Fields**, then deploy the resulting project config.
 4. On each environment, run **Migrate Content** (re-runnable). Content migration syncs `hyper_links` relations by default.
 

@@ -1,7 +1,7 @@
 # Migrating from Link
 If your existing site has links from [Link](https://github.com/flipboxfactory/craft-link), you can convert its fields and saved links to Hyper.
 
-To migrate your link fields and content, install Hyper, and navigate to **Hyper** → **Settings** → **Migrations** → **Link (Flipbox)**. This setting appears while your site has Link fields that haven't been migrated to Hyper, so you don't need the Link plugin installed.
+To migrate your link fields and content, install Hyper, and navigate to **Settings** → **Hyper** → **Migrations** → **Link (Flipbox)**. This setting appears while your site has Link fields that haven't been migrated to Hyper, so you don't need the Link plugin installed.
 
 Hyper's migrations will automatically take a database backup before the migration begins. If you encounter any errors during the migration, you **must** restore the backup before the migration, before running again.
 
@@ -55,7 +55,7 @@ Hyper migrates **all** Hyper fields, including those nested under Matrix or Supe
 
 If you see `Unable to convert…` for nested owners:
 
-1. Confirm the nested field’s settings still include `migrationData` (re-run **Migrate Fields** if the map is empty).
+1. Confirm the nested field’s settings still include `migrationData` (running **Migrate Fields** again doesn’t rebuild an empty map, because it skips fields that are already Hyper fields). To rebuild it, restore the database and project config from before the field migration, then run **Migrate Fields** again.
 2. Re-run **Migrate Content** — conversion failures log the flipbox `identifier`, content keys, and available `migrationData` keys.
 3. When `migrationData` is missing a key, Hyper falls back to inferring Url / Email / Entry from the stored content shape.
 

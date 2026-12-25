@@ -94,6 +94,19 @@ Hash conditions combine attributes with AND. An array value is an IN condition: 
 
 `like` checks for a case-insensitive substring and doesn’t use SQL wildcard syntax. Date comparisons accept date objects, for example `['>=', 'publishDate', now]` when the selected type has a Date field named `publishDate`. These filters operate on this field’s links in memory, rather than searching links across entries.
 
+## Find Elements by Whether They Have Links
+
+The filters above select links within one field. To find the elements whose Hyper field has any saved links, pass `':notempty:'` to the field’s parameter on an element query, or `':empty:'` for the elements without any:
+
+```twig
+{% set entries = craft.entries()
+    .section('news')
+    .myLinkField(':notempty:')
+    .all() %}
+```
+
+The query checks the saved links rather than their destinations, so an entry whose only link points to a disabled entry still matches `':notempty:'`.
+
 ## Methods
 
 ::: reference

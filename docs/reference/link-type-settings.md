@@ -58,7 +58,7 @@ These field layout elements ship with Hyper. Add them per link type under the Hy
 | Layout field | Link attribute | Template access | Notes |
 | --- | --- | --- | --- |
 | **Link** | `linkValue` | `linkValue`, type-specific helpers | Type-specific input (URL field, element selector, etc.). Value serialises into `linkValue`. |
-| **Link Text** | `linkText` | `linkText`, `text`, `customLinkText` | `text` applies layout defaults and element title fallback; `customLinkText` is author input only. |
+| **Link Text** | `linkText` | `linkText`, `text`, `customLinkText` | `text` applies layout defaults and the element title fallback. `linkText` and `customLinkText` only return what the author entered. |
 | **Link Title** | `linkTitle` | `linkTitle` | HTML `title` attribute. |
 | **Aria Label** | `ariaLabel` | `ariaLabel` | HTML `aria-label` attribute. **Not** in the default layout — add via the field layout designer. |
 | **Classes** | `classes` | `classes` | HTML `class` attribute. |

@@ -85,7 +85,7 @@ The value stored for the link type, such as a URL string, an element ID, a site 
 
 **Type:** `string|null`
 
-The Link Text, falling back to layout defaults and type-specific values such as an element’s title.
+The Link Text saved on the link, with no fallbacks. Use [getLinkText()](#getlinktext) for the text with layout defaults and type-specific values applied, or [text](#text) for the label Hyper renders.
 :::
 
 ::: reference
@@ -192,6 +192,14 @@ Returns the link’s Custom Attributes as attribute names and values, as `getLin
 :::
 
 ::: reference
+### `getLinkText()`
+
+**Returns:** `string|null`
+
+Returns the Link Text, falling back to layout defaults and then type-specific values such as an element’s title. Unlike `text`, it can return a label for a link without a usable URL.
+:::
+
+::: reference
 ### `getCustomLinkText()`
 
 **Returns:** `string|null`
@@ -209,6 +217,22 @@ Returns whether the link has no usable URL. Labels, attributes and custom fields
 
 
 Element links also expose `linkSiteId`, the selected destination’s site ID. For efficient access to their fields, see [Loading Links](/reference/loading-links).
+
+## Site Links
+
+::: reference
+### `getLinkSite()`
+
+**Returns:** `craft\models\Site|null`
+
+Returns the site selected on a Site link, or null when no site is selected or the site no longer exists. Only Site links have this method. Use it in a language menu to read the site’s other values.
+
+```twig
+{% for link in entry.languageLinks.where({ type: 'verbb\\hyper\\links\\Site' }) %}
+    <a href="{{ link.url }}" hreflang="{{ link.getLinkSite().language }}">{{ link.text }}</a>
+{% endfor %}
+```
+:::
 
 ## Embed Links
 
