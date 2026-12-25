@@ -147,6 +147,30 @@ it('falls back to content shape when flipbox migrationData misses identifier (#2
     expect($converted[0]['linkText'] ?? null)->toBe('Fallback');
 });
 
+it('describes why flipbox content could not be converted', function(array $content, string $expected) {
+    $field = HyperFixtureFactory::hyperField(['linkTypes' => [Url::class]]);
+    $field->migrationData = ['urlTypeKey' => ['handle' => 'url', 'class' => Url::class]];
+
+    $migrator = new class() extends MigrateLinkContent {
+        public function describe($field, array $raw): string
+        {
+            return $this->describeConvertFailure($field, $raw);
+        }
+    };
+
+    expect($migrator->convertModel($field, $content))->toBeFalse();
+    expect($migrator->describe($field, $content))->toBe($expected);
+})->with([
+    'unknown identifier' => [
+        ['identifier' => 'orphanKey', 'value' => 'x'],
+        ' — no migrationData for identifier `orphanKey`; content keys [identifier, value]; migrationData keys [urlTypeKey]',
+    ],
+    'missing identifier' => [
+        ['value' => 'x', 'label' => 'Go'],
+        ' — missing flipbox `identifier` in content; content keys [value, label]; migrationData keys [urlTypeKey]',
+    ],
+]);
+
 it('skips already-migrated Hyper collections for flipbox content (#253)', function() {
     $field = HyperFixtureFactory::hyperField(['linkTypes' => [Url::class]]);
     $migrator = new MigrateLinkContent();

@@ -64,15 +64,11 @@ class MigrateLinkContent extends PluginContentMigration
 
     protected function describeConvertFailure(HyperField $field, array $raw): string
     {
-        if ($this->_lastConvertFailureDetail !== '') {
-            return ' — ' . $this->_lastConvertFailureDetail;
-        }
-
-        $identifier = $raw['identifier'] ?? null;
         $keys = implode(', ', array_keys($raw));
         $mapKeys = implode(', ', array_keys($field->migrationData));
 
-        return " — flipbox identifier `" . ($identifier ?: '∅') . "`;"
+        // `_resolveLinkType()` sets the reason, which names the identifier, whenever a link can't be converted.
+        return ' — ' . $this->_lastConvertFailureDetail . ';'
             . " content keys [{$keys}];"
             . " migrationData keys [{$mapKeys}]";
     }
@@ -95,8 +91,7 @@ class MigrateLinkContent extends PluginContentMigration
                 return [$linkTypeClass, $linkTypeHandle];
             }
 
-            $this->_lastConvertFailureDetail = "no migrationData for identifier `{$identifier}`"
-                . ' (available: ' . implode(', ', array_keys($field->migrationData)) . ')';
+            $this->_lastConvertFailureDetail = "no migrationData for identifier `{$identifier}`";
         } else {
             $this->_lastConvertFailureDetail = 'missing flipbox `identifier` in content';
         }

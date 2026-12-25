@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Fixed the Link (Flipbox) content migration not listing the stored content’s keys when a link can’t be converted, which made it hard to tell why.
+
 ## 3.4.0 - 2026-12-19
 
 ### Changed
