@@ -116,6 +116,28 @@ it('rejects signed metadata after any client-side tampering', function() {
     expect($embed->getData())->not->toHaveKeys(['code', '_hyperEmbedSignature']);
 });
 
+it('signs embed metadata with a key Craft does not accept', function() {
+    $data = Embed::prepareEmbedData(['url' => 'https://video.example.test/watch', 'title' => 'Remote title']);
+
+    expect(Craft::$app->getSecurity()->validateData($data['_hyperEmbedSignature']))->toBeFalse();
+});
+
+it('keeps rendering embeds signed by earlier versions', function() {
+    $data = ['url' => 'https://video.example.test/watch', 'code' => '<iframe src="https://video.example.test/embed"></iframe>'];
+    ksort($data);
+    $data['_hyperEmbedSignature'] = Craft::$app->getSecurity()->hashData(Json::encode($data));
+
+    $embed = Hyper::$plugin->getLinks()->createLink(Embed::class);
+    $embed->linkValue = $data;
+
+    expect($embed->hasTrustedEmbedData())->toBeTrue();
+    expect((string)$embed->getHtml())->toContain('https://video.example.test/embed');
+    expect($embed->getSerializedValues()['linkValue'])->toBe($data);
+
+    $embed->linkValue['code'] = '<iframe src="https://other.example.test/embed"></iframe>';
+    expect($embed->hasTrustedEmbedData())->toBeFalse();
+});
+
 it('rechecks current domain policy before rendering sealed html', function() {
     $embed = Hyper::$plugin->getLinks()->createLink(Embed::class);
     $embed->linkValue = Embed::prepareEmbedData([

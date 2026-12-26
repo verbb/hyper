@@ -128,7 +128,7 @@ class Embed extends Link
             unset($data['code']);
         }
 
-        $data[self::SIGNATURE_KEY] = Craft::$app->getSecurity()->hashData(self::_canonicalJson($data));
+        $data[self::SIGNATURE_KEY] = Craft::$app->getSecurity()->hashData(self::_canonicalJson($data), self::_signatureKey());
 
         return $data;
     }
@@ -446,6 +446,15 @@ class Embed extends Link
         });
     }
 
+    /**
+     * Signatures are returned to the browser and contain remote text, so they need a key that Craft
+     * doesn't accept for its own signed request params.
+     */
+    private static function _signatureKey(): string
+    {
+        return hash('sha256', "hyper-embed\0" . Craft::$app->getConfig()->getGeneral()->securityKey);
+    }
+
     private static function _canonicalJson(array $data): string
     {
         return Json::encode(self::_canonicalize($data));
@@ -509,7 +518,13 @@ class Embed extends Link
             return null;
         }
 
-        $signedJson = Craft::$app->getSecurity()->validateData($signature);
+        // Embeds saved in 3.4.0 and earlier were signed with Craft's own key.
+        $security = Craft::$app->getSecurity();
+        $signedJson = $security->validateData($signature, self::_signatureKey());
+
+        if ($signedJson === false) {
+            $signedJson = $security->validateData($signature);
+        }
 
         if (!is_string($signedJson) || !hash_equals($signedJson, self::_canonicalJson($data))) {
             return null;
