@@ -6,6 +6,7 @@
 
 - Fixed the Link (Flipbox) content migration not listing the stored content’s keys when a link can’t be converted, which made it hard to tell why.
 - Fixed a high-severity vulnerability in Embed link previews.
+- Fixed a medium-severity access control vulnerability.
 
 ## 3.4.0 - 2026-12-19
 

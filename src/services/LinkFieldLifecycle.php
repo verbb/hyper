@@ -5,6 +5,7 @@ use verbb\hyper\base\Link;
 use verbb\hyper\base\LinkInterface;
 use verbb\hyper\fields\HyperField;
 use verbb\hyper\helpers\CpInputContext;
+use verbb\hyper\helpers\VizyBlocks;
 use verbb\hyper\models\LinkCollectionInterface;
 
 use Craft;
@@ -161,11 +162,15 @@ class LinkFieldLifecycle
                         }
                     }
                 }
-            } elseif (class_exists(\verbb\vizy\fields\VizyField::class) && $field instanceof \verbb\vizy\fields\VizyField) {
-                $nodes = $element->getFieldValue($field->handle);
+            } elseif (VizyBlocks::isVizyField($field)) {
+                $value = $element->getFieldValue($field->handle);
 
-                if ($nodes instanceof \verbb\vizy\models\NodeCollection) {
-                    self::_collectVizyUploads($nodes->getNodes(), $element, $owner, $pending);
+                if ($value instanceof \verbb\vizy\models\NodeCollection) {
+                    self::_collectVizyUploads($value->getNodes(), $element, $owner, $pending);
+                } elseif ($value instanceof \verbb\vizy\document\VizyDocument) {
+                    foreach (VizyBlocks::getBlockElements($value) as $block) {
+                        self::_collectElementUploads($block, $owner, $pending);
+                    }
                 }
             } elseif ($field instanceof Assets) {
                 $selected = $element->getFieldValue($field->handle)->all();

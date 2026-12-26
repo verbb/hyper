@@ -64,7 +64,15 @@ class GqlFieldSerializer
                 $key = $entry->id ?? 'new' . ++$new;
                 $serialized[$key]['fields'] = self::serialize($entry, $schema);
             }
-        } elseif (class_exists(\verbb\vizy\fields\VizyField::class) && $field instanceof \verbb\vizy\fields\VizyField && $value instanceof \verbb\vizy\models\NodeCollection) {
+        } elseif (VizyBlocks::isVizyField($field) && $value instanceof \verbb\vizy\document\VizyDocument) {
+            $document = is_string($serialized) ? Json::decode($serialized) : $serialized;
+            $blocks = VizyBlocks::getBlockElements($value, true);
+            self::_filterVizyBlocks($document['content'], $blocks, $schema);
+            $serialized = is_string($serialized) ? Json::encode($document) : $document;
+        } elseif (!VizyBlocks::isReadable($value) && VizyBlocks::isVizyField($field)) {
+            // The schema's restrictions can't be applied to content Hyper can't read.
+            return null;
+        } elseif (VizyBlocks::isVizyField($field) && $value instanceof \verbb\vizy\models\NodeCollection) {
             $nodes = is_string($serialized) ? Json::decode($serialized) : $serialized;
             $sourceNodes = $value->getNodes();
 
@@ -79,6 +87,19 @@ class GqlFieldSerializer
         }
 
         return $serialized;
+    }
+
+    /** Takes the Block elements in the order the document holds them, with `null` for one that can't be read. */
+    private static function _filterVizyBlocks(array &$nodes, array &$blocks, GqlSchema $schema): void
+    {
+        foreach ($nodes as &$data) {
+            if (($data['type'] ?? null) === 'vizyBlock') {
+                $block = array_shift($blocks);
+                $data['attrs']['fieldSlots'] = $block ? self::serialize($block, $schema, true) : [];
+            } elseif (isset($data['content']) && is_array($data['content'])) {
+                self::_filterVizyBlocks($data['content'], $blocks, $schema);
+            }
+        }
     }
 
     private static function _collectVizyBlocks(array $nodes, array &$blocks): void

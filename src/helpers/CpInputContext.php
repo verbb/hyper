@@ -9,6 +9,7 @@ use verbb\hyper\models\LinkCollectionInterface;
 
 use Craft;
 use craft\base\ElementInterface;
+use craft\base\FieldInterface;
 use craft\elements\db\ElementQueryInterface;
 use craft\fields\BaseRelationField;
 use craft\fields\ContentBlock;
@@ -129,10 +130,8 @@ class CpInputContext
             return;
         }
 
-        self::_walkSelections($element, static function(ElementInterface $selected) use ($isStored): void {
-            if (!Craft::$app->getElements()->canView($selected) && !($isStored && $isStored($selected))) {
-                throw new ForbiddenHttpException('User is not authorized to view a selected element.');
-            }
+        self::_walkSelections($element, static function(ElementInterface|string $selected) use ($isStored): void {
+            self::_assertSelection($selected, $isStored);
         });
     }
 
@@ -144,7 +143,7 @@ class CpInputContext
     {
         $keys = null;
 
-        return static function(ElementInterface $selected) use (&$keys, $field, $owner): bool {
+        return static function(ElementInterface|string $selected) use (&$keys, $field, $owner): bool {
             $keys ??= self::_storedSelectionKeys($field, $owner);
             $key = self::_selectionKey($selected);
 
@@ -166,13 +165,19 @@ class CpInputContext
 
         $keys = null;
 
-        self::_walkVizyLinks($owner, static function(HyperField $field, ElementInterface $link) use (&$keys, $owner): void {
-            self::assertVisibleSelections($link, static function(ElementInterface $selected) use (&$keys, $field, $owner): bool {
+        self::_walkVizyLinks($owner, static function(FieldInterface $field, ElementInterface|string $link) use (&$keys, $owner): void {
+            $isStored = static function(ElementInterface|string $selected) use (&$keys, $field, $owner): bool {
                 $keys ??= self::_storedVizySelectionKeys($owner);
                 $key = self::_selectionKey($selected);
 
                 return $key !== null && isset($keys[$field->id . ':' . $key]);
-            });
+            };
+
+            if (is_string($link)) {
+                self::_assertSelection($link, $isStored);
+            } else {
+                self::assertVisibleSelections($link, $isStored);
+            }
         });
     }
 
@@ -193,6 +198,23 @@ class CpInputContext
         return $data;
     }
 
+    private static function _assertSelection(ElementInterface|string $selected, ?callable $isStored): void
+    {
+        $allowed = is_string($selected) ? Craft::$app->getUser()->getIsAdmin() : Craft::$app->getElements()->canView($selected);
+
+        if ($allowed || ($isStored && $isStored($selected))) {
+            return;
+        }
+
+        throw new ForbiddenHttpException(is_string($selected)
+            ? 'This Vizy content can’t be saved, because Hyper can’t check the links in it. Hyper may need to be updated to support this version of Vizy.'
+            : 'User is not authorized to view a selected element.');
+    }
+
+    /**
+     * Calls `$visit` with each selected element. Vizy content Hyper can't read could hold any selection, so
+     * `$visit` gets a key for the whole value instead, which is only the same when the content is unchanged.
+     */
     private static function _walkSelections(ElementInterface $element, callable $visit): void
     {
         if ($element instanceof ElementLink) {
@@ -245,11 +267,17 @@ class CpInputContext
                         self::_walkSelections($link, $visit);
                     }
                 }
-            } elseif (class_exists(\verbb\vizy\fields\VizyField::class) && $field instanceof \verbb\vizy\fields\VizyField) {
-                $nodes = $element->getFieldValue($field->handle);
+            } elseif (VizyBlocks::isVizyField($field)) {
+                $value = $element->getFieldValue($field->handle);
 
-                if ($nodes instanceof \verbb\vizy\models\NodeCollection) {
-                    self::_walkVizySelections($nodes->getNodes(), $element, $visit);
+                if ($value instanceof \verbb\vizy\models\NodeCollection) {
+                    self::_walkVizySelections($value->getNodes(), $element, $visit);
+                } elseif ($value instanceof \verbb\vizy\document\VizyDocument) {
+                    foreach (VizyBlocks::getBlockElements($value) as $block) {
+                        self::_walkSelections($block, $visit);
+                    }
+                } elseif (!VizyBlocks::isReadable($value)) {
+                    $visit(self::_unreadableKey($field, $value, $element));
                 }
             }
         }
@@ -281,13 +309,39 @@ class CpInputContext
     {
         foreach ($element->getFieldLayout()?->getCustomFields() ?? [] as $field) {
             if ($field instanceof \verbb\vizy\fields\VizyField) {
-                $nodes = $element->getFieldValue($field->handle);
+                $value = $element->getFieldValue($field->handle);
 
-                if ($nodes instanceof \verbb\vizy\models\NodeCollection) {
-                    self::_walkVizyNodeLinks($nodes->getNodes(), $visit);
+                if ($value instanceof \verbb\vizy\models\NodeCollection) {
+                    self::_walkVizyNodeLinks($value->getNodes(), $visit);
+                } elseif ($value instanceof \verbb\vizy\document\VizyDocument) {
+                    foreach (VizyBlocks::getBlockElements($value) as $block) {
+                        self::_walkVizyBlockLinks($block, $visit);
+                    }
+                } elseif (!VizyBlocks::isReadable($value)) {
+                    $visit($field, self::_unreadableKey($field, $value, $element));
                 }
             }
         }
+    }
+
+    private static function _walkVizyBlockLinks(ElementInterface $block, callable $visit): void
+    {
+        foreach ($block->getFieldLayout()?->getCustomFields() ?? [] as $field) {
+            if (!$field instanceof HyperField) {
+                continue;
+            }
+
+            $links = $block->getFieldValue($field->handle);
+
+            if ($links instanceof LinkCollectionInterface) {
+                foreach ($links->getLinks() as $link) {
+                    $visit($field, $link);
+                }
+            }
+        }
+
+        // Vizy fields inside the Block
+        self::_walkVizyLinks($block, $visit);
     }
 
     private static function _walkVizyNodeLinks(array $nodes, callable $visit): void
@@ -401,7 +455,7 @@ class CpInputContext
             }
 
             foreach ($links->getLinks() as $link) {
-                self::_walkSelections($link, static function(ElementInterface $selected) use (&$keys): void {
+                self::_walkSelections($link, static function(ElementInterface|string $selected) use (&$keys): void {
                     $key = self::_selectionKey($selected);
 
                     if ($key !== null) {
@@ -421,8 +475,14 @@ class CpInputContext
         $keys = [];
 
         foreach (self::_storedElements($owner) as $stored) {
-            self::_walkVizyLinks($stored, static function(HyperField $field, ElementInterface $link) use (&$keys): void {
-                self::_walkSelections($link, static function(ElementInterface $selected) use (&$keys, $field): void {
+            self::_walkVizyLinks($stored, static function(FieldInterface $field, ElementInterface|string $link) use (&$keys): void {
+                if (is_string($link)) {
+                    $keys[$field->id . ':' . $link] = true;
+
+                    return;
+                }
+
+                self::_walkSelections($link, static function(ElementInterface|string $selected) use (&$keys, $field): void {
                     $key = self::_selectionKey($selected);
 
                     if ($key !== null) {
@@ -435,8 +495,17 @@ class CpInputContext
         return $keys;
     }
 
-    private static function _selectionKey(ElementInterface $element): ?string
+    private static function _unreadableKey(FieldInterface $field, mixed $value, ElementInterface $element): string
     {
+        return 'vizy:' . $field->uid . ':' . sha1(Json::encode($field->serializeValue($value, $element)));
+    }
+
+    private static function _selectionKey(ElementInterface|string $element): ?string
+    {
+        if (is_string($element)) {
+            return $element;
+        }
+
         if (!$element->id) {
             return null;
         }

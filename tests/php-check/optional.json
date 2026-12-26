@@ -19,5 +19,6 @@
     "presseddigital\\linkit\\models\\Url": "presseddigital/linkit (legacy migration source)",
     "presseddigital\\linkit\\models\\User": "presseddigital/linkit (legacy migration source)",
     "verbb\\formie\\elements\\Form": "verbb/formie (optional element type)",
-    "verbb\\supertable\\fields\\SuperTableField": "verbb/super-table (legacy migration source)"
+    "verbb\\supertable\\fields\\SuperTableField": "verbb/super-table (legacy migration source)",
+    "verbb\\vizy\\document\\VizyDocument": "verbb/vizy 4 (the tests install Vizy 3)"
 }

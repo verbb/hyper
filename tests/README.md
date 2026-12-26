@@ -63,6 +63,8 @@ The fixture uses the same `username`, `password`, `matrix.section`, `matrix.owne
 
 The runtime installs the pinned Neo and Vizy development dependencies through normal plugin registration. Missing integration setup fails the relevant tests rather than skipping them.
 
+The pinned Vizy is version 3, so the tests for Vizy 4 blocks skip. To run them, copy the plugin elsewhere, set `verbb/vizy` to `^4.3` in the copy's `composer.json`, and run its suite with `--update-lock --filter=VizyBlockLinks`.
+
 Feed Me mapping tests install the declared development dependency into the disposable app and exercise its registered Hyper mapper, including persisted custom fields and relation rows. The picker condition test follows settings from Hyper's ordinary and bulk picker renderers through Craft's element-index controller and a saved selection. It exercises those server contracts without simulating browser clicks.
 
 The lockfile uses published Plugin Kit packages, so frontend builds do not need sibling source checkouts. Keep local `npm link` changes out of the committed lockfile. Use `npm ci` without `--workspaces=false` when you also need the documentation preview.
