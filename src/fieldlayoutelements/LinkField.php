@@ -50,7 +50,7 @@ class LinkField extends TextField
     // Protected Methods
     // =========================================================================
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if ($this->link) {
             if ($fieldLayout = $this->link->getFieldLayout()) {

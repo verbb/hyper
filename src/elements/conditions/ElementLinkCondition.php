@@ -51,6 +51,7 @@ class ElementLinkCondition extends ElementCondition
                     if (!$rule->matchElement($element)) {
                         return false;
                     }
+
                     continue;
                 }
 
@@ -84,7 +85,6 @@ class ElementLinkCondition extends ElementCondition
         $proxy->setFieldLayouts($this->getFieldLayouts());
 
         $method = (new ReflectionClass($proxy))->getMethod('selectableConditionRules');
-        $method->setAccessible(true);
 
         return $method->invoke($proxy);
     }

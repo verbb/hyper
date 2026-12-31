@@ -196,17 +196,13 @@ class EmbedClient implements ClientInterface
             },
         ]);
 
-        try {
-            $ok = curl_exec($ch);
+        $ok = curl_exec($ch);
 
-            if ($ok === false) {
-                throw new RuntimeException($tooLarge ? 'Embed response exceeded the size limit.' : 'Unable to fetch embed URL.');
-            }
-
-            return new Response((int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $headers, $body);
-        } finally {
-            curl_close($ch);
+        if ($ok === false) {
+            throw new RuntimeException($tooLarge ? 'Embed response exceeded the size limit.' : 'Unable to fetch embed URL.');
         }
+
+        return new Response((int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $headers, $body);
     }
 
 

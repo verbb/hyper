@@ -566,7 +566,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         ]);
     }
 
-    public function normalizeValue(mixed $value, ElementInterface $element = null): mixed
+    public function normalizeValue(mixed $value, ?ElementInterface $element = null): mixed
     {
         if ($value instanceof LinkCollection) {
             // Craft copies normalized collections when creating a site's first version.
@@ -611,7 +611,7 @@ class HyperField extends Field implements ThumbableFieldInterface, MergeableFiel
         $to->setFieldValue($this->handle, $value);
     }
 
-    public function serializeValue(mixed $value, ElementInterface $element = null): mixed
+    public function serializeValue(mixed $value, ?ElementInterface $element = null): mixed
     {
         if ($value instanceof LinkCollection) {
             if ($element) {

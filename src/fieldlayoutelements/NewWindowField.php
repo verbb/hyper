@@ -41,7 +41,7 @@ class NewWindowField extends BaseNativeField
         return Craft::t('hyper', 'New Window');
     }
 
-    public function defaultInstructions(ElementInterface $element = null, bool $static = false): ?string
+    public function defaultInstructions(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('hyper', 'Whether the link should open in a new window.');
     }
